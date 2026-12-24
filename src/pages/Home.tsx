@@ -1,33 +1,43 @@
 import { useAction, useMutation, useQuery } from "convex/react";
-import { ArrowRight, CheckCircle2, MapPin, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { SAMPLE_BILLS, type SampleBill } from "../../convex/lib/samples";
 import type { LocationInput } from "../../convex/lib/types";
+import { HomeBlueprintMap } from "../components/HomeBlueprintMap";
 import { OmniBar } from "../components/OmniBar";
 import { getClientKey } from "../lib/clientKey";
+import { cleanText } from "../lib/format";
 import { captureWindfallError } from "../lib/sentry";
 
 interface HomeProps {
   onNavigate: (path: string) => void;
 }
 
+const SHORT_SAMPLE_NAMES: Record<string, string> = {
+  "austin-brakes": "Brakes, Austin",
+  "sf-wireless": "Wireless, San Francisco",
+  "seattle-dental": "Dental, Seattle",
+};
+
 export function Home({ onNavigate }: HomeProps) {
   const [inputText, setInputText] = useState("");
-  const [inputMode, setInputMode] = useState<"text" | "voice" | "image" | "sample">("text");
+  const [inputMode, setInputMode] = useState<
+    "text" | "voice" | "image" | "sample"
+  >("text");
   const [location, setLocation] = useState<LocationInput>({
     label: "",
     source: "typed",
   });
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
-  const [attachedPreviewUrl, setAttachedPreviewUrl] = useState<string | null>(null);
+  const [attachedPreviewUrl, setAttachedPreviewUrl] = useState<string | null>(
+    null
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const createAudit = useMutation(api.audits.createAudit);
   const generateUploadUrl = useMutation(api.audits.generateUploadUrl);
   const mintStreamingToken = useAction(api.voice.mintStreamingToken);
-  const showcase = useQuery(api.audits.getLatestShowcase);
   const recentAudits = useQuery(api.audits.listRecentAudits, { limit: 4 });
 
   useEffect(() => {
@@ -63,7 +73,7 @@ export function Home({ onNavigate }: HomeProps) {
     const mode = override?.mode ?? (attachedFile ? "image" : inputMode);
 
     if (!raw && !attachedFile) {
-      setError("Speak your bill, type a quick summary, or attach a screenshot first.");
+      setError("Add a bill or describe what you paid first.");
       return;
     }
 
@@ -80,7 +90,7 @@ export function Home({ onNavigate }: HomeProps) {
           body: attachedFile,
         });
         if (!uploadRes.ok) {
-          throw new Error("Could not upload the attached bill image.");
+          throw new Error("Could not upload that image. Please try again.");
         }
         const uploaded = (await uploadRes.json()) as { storageId: string };
         imageStorageId = uploaded.storageId as never;
@@ -104,7 +114,9 @@ export function Home({ onNavigate }: HomeProps) {
       onNavigate(`/audit/${res.shareCode}`);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Could not start the audit. Try again.";
+        err instanceof Error
+          ? err.message
+          : "Something went wrong starting your search. Please try again.";
       setError(message);
       captureWindfallError(err, { area: "createAudit", mode });
     } finally {
@@ -125,214 +137,121 @@ export function Home({ onNavigate }: HomeProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#181715]">
-      <header className="mx-auto flex max-w-4xl items-center justify-between px-5 py-6">
-        <button
-          type="button"
-          onClick={() => onNavigate("/")}
-          className="flex items-center gap-2.5 text-left"
-        >
-          <img src="/windfall.svg" alt="" className="h-7 w-7" />
-          <span className="font-serif text-xl font-semibold tracking-tight text-[#181715]">
-            Windfall
-          </span>
-        </button>
+    <div className="relative flex min-h-screen flex-col bg-[#FFFFFF] lg:h-screen lg:flex-row lg:overflow-hidden">
+      {/* Left utility workbench */}
+      <div className="relative z-10 flex w-full flex-col bg-[#FFFFFF] px-5 py-5 lg:w-[468px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-[#E6E6E1] lg:px-7 lg:py-6">
+        <header className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => onNavigate("/")}
+            className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+          >
+            <img src="/windfall.svg" alt="" className="h-6 w-6" />
+            <span className="text-[16px] font-semibold tracking-[-0.015em] text-[#171715]">
+              Windfall
+            </span>
+          </button>
 
-        <nav className="flex items-center gap-5 text-sm">
           <button
             type="button"
             onClick={() => onNavigate("/verify")}
-            className="text-[#57534E] underline-offset-4 transition-colors hover:text-[#181715] hover:underline"
+            className="cursor-pointer border-0 bg-transparent text-[14px] text-[#5F5F5A] hover:text-[#171715]"
           >
-            How it checks itself
+            How it works
           </button>
-        </nav>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-3xl px-5 pb-20 pt-8 sm:pt-14">
-        <section className="text-center">
-          <h1 className="font-serif text-4xl font-semibold tracking-tight text-[#181715] sm:text-5xl">
-            Find hidden gems, better prices.
+        <main className="mt-9 lg:mt-11">
+          <h1 className="text-[30px] font-semibold leading-[1.12] tracking-[-0.02em] text-[#171715] sm:text-[34px]">
+            Find hidden gems,
+            <br />
+            better prices
           </h1>
-          <p className="mx-auto mt-3 max-w-lg text-base leading-relaxed text-[#57534E] sm:text-lg">
-            Drop a bill or say what you paid, and Windfall will find better ones
-            for you.
-          </p>
-        </section>
 
-        <section className="mt-8">
-          <OmniBar
-            value={inputText}
-            onChange={(val) => {
-              setInputText(val);
-              if (inputMode === "sample") setInputMode("text");
-            }}
-            location={location}
-            onLocationChange={setLocation}
-            attachedFile={attachedFile}
-            attachedPreviewUrl={attachedPreviewUrl}
-            onAttachFile={handleAttachFile}
-            getVoiceToken={handleGetVoiceToken}
-            isSubmitting={isSubmitting}
-            onSubmit={() => void submitAudit()}
-            error={error}
-          />
-        </section>
-
-        <section className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-[#78716C]">
-            Try a real bill
-          </span>
-          {SAMPLE_BILLS.map((sample) => (
-            <button
-              key={sample.id}
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => handleSampleClick(sample)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E7E2D8] bg-white px-3 py-1.5 text-xs font-medium text-[#292524] transition-colors hover:border-[#181715] hover:bg-[#F5F2EB] disabled:opacity-50"
-            >
-              <span>{sample.shortLabel}</span>
-              <span className="font-mono text-[#166534]">{sample.priceTag}</span>
-            </button>
-          ))}
-        </section>
-
-        {showcase && showcase.billAudit && (
-          <section className="mt-14 border-t border-[#E7E2D8] pt-10">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#57534E]">
-                <Sparkles className="h-3.5 w-3.5 text-[#166534]" />
-                <span>Real recorded audit</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate(`/audit/${showcase.shareCode}`)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#181715] underline-offset-4 hover:underline"
-              >
-                <span>Open full receipt</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div
-              onClick={() => onNavigate(`/audit/${showcase.shareCode}`)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  onNavigate(`/audit/${showcase.shareCode}`);
-                }
+          <div className="mt-5">
+            <OmniBar
+              value={inputText}
+              onChange={(val) => {
+                setInputText(val);
+                if (inputMode === "sample") setInputMode("text");
               }}
-              className="cursor-pointer rounded-2xl border border-[#E7E2D8] bg-white p-5 transition-colors hover:border-[#181715]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-[#181715]">
-                    {showcase.billAudit.serviceSummary}
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-[#57534E]">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>{showcase.location.label}</span>
-                    <span>·</span>
-                    <span className="font-mono">
-                      ${(
-                        showcase.billAudit.statedTotal ??
-                        showcase.billAudit.computedSubtotal + showcase.billAudit.taxOrFees
-                      ).toFixed(2)}
-                    </span>
-                  </p>
-                </div>
+              location={location}
+              onLocationChange={setLocation}
+              attachedFile={attachedFile}
+              attachedPreviewUrl={attachedPreviewUrl}
+              onAttachFile={handleAttachFile}
+              getVoiceToken={handleGetVoiceToken}
+              isSubmitting={isSubmitting}
+              onSubmit={() => void submitAudit()}
+              error={error}
+            />
+          </div>
 
-                {showcase.bestSavingsLabel ? (
-                  <span className="rounded-md bg-[#DCFCE7] px-2.5 py-1 font-mono text-xs font-semibold text-[#166534]">
-                    {showcase.bestSavingsLabel}
-                  </span>
-                ) : (
-                  <span className="rounded-md bg-[#FEF3C7] px-2.5 py-1 font-mono text-xs font-semibold text-[#92400E]">
-                    {showcase.options.length} nearby spots found
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {showcase.options.slice(0, 2).map((opt) => (
-                  <div
-                    key={opt.id}
-                    className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F4] px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-[#181715]">
-                        {opt.name}
-                      </span>
-                      {opt.priceStatus === "verified_price" && opt.verifiedPrice !== undefined ? (
-                        <span className="font-mono text-xs font-semibold text-[#166534]">
-                          ${opt.verifiedPrice}
-                        </span>
-                      ) : (
-                        <span className="font-mono text-[11px] text-[#92400E]">
-                          Call to confirm
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-[11px] text-[#57534E]">
-                      {opt.rating
-                        ? `${opt.rating.toFixed(1)} stars (${opt.reviewCount ?? 0} Google reviews)`
-                        : opt.priceQuote
-                          ? `"${opt.priceQuote.slice(0, 72)}..."`
-                          : "Live web source verified"}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {showcase.verificationStats && (
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#ECE8DF] pt-3 text-[11px] text-[#57534E]">
-                  <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#166534]" />
-                    {showcase.verificationStats.billQuotesVerified} bill lines verified
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#166534]" />
-                    {showcase.verificationStats.priceQuotesRejected} unverified AI guesses dropped
-                  </span>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {recentAudits && recentAudits.length > 1 && (
+          {/* Sample bills */}
           <section className="mt-8">
-            <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-[#78716C]">
-              Recent live checks
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {recentAudits.slice(0, 4).map((item) => (
+            <h2 className="text-[12px] font-medium text-[#5F5F5A]">
+              Examples
+            </h2>
+            <div className="mt-1.5 divide-y divide-[#E6E6E1] border-y border-[#E6E6E1]">
+              {SAMPLE_BILLS.map((sample) => (
                 <button
-                  key={item.shareCode}
+                  key={sample.id}
                   type="button"
-                  onClick={() => onNavigate(`/audit/${item.shareCode}`)}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#E7E2D8] bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#181715]"
+                  disabled={isSubmitting}
+                  onClick={() => handleSampleClick(sample)}
+                  className="flex w-full cursor-pointer items-baseline justify-between gap-4 border-0 bg-transparent py-2.5 text-left transition-colors hover:bg-[#F7F7F5] disabled:opacity-50"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-[#181715]">
-                      {item.serviceSummary}
-                    </p>
-                    <p className="truncate text-[11px] text-[#78716C]">
-                      {item.locationLabel} · {item.optionCount} options
-                    </p>
-                  </div>
-                  {item.bestSavingsLabel && (
-                    <span className="shrink-0 font-mono text-xs font-semibold text-[#166534]">
-                      {item.bestSavingsLabel}
-                    </span>
-                  )}
+                  <span className="text-[14px] font-medium text-[#0E6245]">
+                    {SHORT_SAMPLE_NAMES[sample.id] ?? sample.shortLabel}
+                  </span>
+                  <span className="text-[14px] font-medium text-[#171715]">
+                    {sample.priceTag}
+                  </span>
                 </button>
               ))}
             </div>
           </section>
-        )}
-      </main>
+
+          {/* Recent live checks */}
+          {recentAudits && recentAudits.length > 0 && (
+            <section className="mt-7">
+              <h2 className="text-[12px] font-medium text-[#5F5F5A]">Recent</h2>
+              <div className="mt-1.5 divide-y divide-[#E6E6E1] border-y border-[#E6E6E1]">
+                {recentAudits.slice(0, 3).map((item) => (
+                  <button
+                    key={item.shareCode}
+                    type="button"
+                    onClick={() => onNavigate(`/audit/${item.shareCode}`)}
+                    className="flex w-full cursor-pointer items-baseline justify-between gap-3 border-0 bg-transparent py-2.5 text-left transition-colors hover:bg-[#F7F7F5]"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[14px] text-[#171715]">
+                        {cleanText(item.serviceSummary)}
+                      </div>
+                      <div className="truncate text-[12px] text-[#5F5F5A]">
+                        {item.locationLabel} · {item.optionCount} options
+                      </div>
+                    </div>
+                    {item.bestSavingsLabel && (
+                      <span className="shrink-0 text-[13px] font-semibold text-[#0E6245]">
+                        {item.bestSavingsLabel.replace(/^Save\s+/i, "-")}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Right full-bleed interactive map (click anywhere to set pin) */}
+      <div className="relative h-[220px] w-full border-t border-[#E6E6E1] lg:h-full lg:flex-1 lg:border-t-0">
+        <HomeBlueprintMap
+          location={location}
+          onPinSelect={(pinned) => setLocation(pinned)}
+        />
+      </div>
     </div>
   );
 }

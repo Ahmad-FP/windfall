@@ -24,16 +24,16 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-6 text-center text-[#181715]">
-          <h1 className="font-serif text-2xl font-semibold">Something broke on this screen</h1>
-          <p className="mt-2 max-w-md text-sm text-[#57534E]">{this.state.message}</p>
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFFFFF] px-6 text-center text-[#171715]">
+          <h1 className="text-[22px] font-semibold">Something went wrong on this page</h1>
+          <p className="mt-2 max-w-md text-[14px] text-[#5F5F5A]">{this.state.message}</p>
           <button
             type="button"
             onClick={() => {
               this.setState({ hasError: false, message: "" });
               window.location.href = "/";
             }}
-            className="mt-5 rounded-xl bg-[#181715] px-4 py-2 text-sm font-medium text-[#FAF8F4]"
+            className="mt-5 cursor-pointer rounded-[8px] bg-[#0E6245] px-4 py-2 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#0A4D36]"
           >
             Reload Windfall
           </button>

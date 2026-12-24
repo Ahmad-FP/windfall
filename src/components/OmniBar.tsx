@@ -7,12 +7,13 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  ArrowRight,
-  Crosshair,
+  ArrowUp,
+  ImagePlus,
   Loader2,
+  LocateFixed,
+  Map as MapIcon,
   MapPin,
   Mic,
-  Paperclip,
   Square,
   X,
 } from "lucide-react";
@@ -93,17 +94,14 @@ export function OmniBar({
       onAttachFile(null);
       return;
     }
-
     if (!ACCEPTED_IMAGE_TYPES.has(file.type)) {
-      setLocalError("Please attach a PNG, JPG, or WEBP photo or screenshot.");
+      setLocalError("Please use a PNG, JPG, or WEBP image.");
       return;
     }
-
     if (file.size > 10 * 1024 * 1024) {
       setLocalError("Image must be under 10 MB.");
       return;
     }
-
     onAttachFile(file);
   };
 
@@ -128,14 +126,11 @@ export function OmniBar({
     event.preventDefault();
     setIsDragging(false);
     const dropped = event.dataTransfer.files?.[0] ?? null;
-    if (dropped) {
-      handleFileSelection(dropped);
-    }
+    if (dropped) handleFileSelection(dropped);
   };
 
   const handleToggleVoice = async () => {
     setLocalError(null);
-
     if (voiceState === "recording" || voiceState === "connecting") {
       if (transcriberRef.current) {
         await transcriberRef.current.stop();
@@ -156,7 +151,11 @@ export function OmniBar({
         onChange(combineWithBase(fullTranscript));
       },
       onError: (msg) => {
-        setLocalError(msg);
+        setLocalError(
+          /permission|denied/i.test(msg)
+            ? "Microphone access was blocked. Type your bill instead."
+            : "Voice input could not start. Type your bill instead."
+        );
       },
     });
 
@@ -180,10 +179,11 @@ export function OmniBar({
         source: "gps",
       });
     } catch (err) {
+      const raw = err instanceof Error ? err.message : "";
       setLocalError(
-        err instanceof Error
-          ? err.message
-          : "Could not read your GPS location."
+        /denied|permission/i.test(raw)
+          ? "Location access was blocked. Type a city instead."
+          : "Could not detect your location. Type a city instead."
       );
     } finally {
       setIsLocating(false);
@@ -192,8 +192,11 @@ export function OmniBar({
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
-    if (!value.trim() && !attachedFile) return;
-
+    if (!value.trim() && !attachedFile) {
+      setLocalError("Add a bill or describe what you paid first.");
+      return;
+    }
+    setLocalError(null);
     if (transcriberRef.current && voiceState === "recording") {
       await transcriberRef.current.stop();
       transcriberRef.current = null;
@@ -208,14 +211,6 @@ export function OmniBar({
     }
   };
 
-  const hasPinnedCoords =
-    typeof location.lat === "number" &&
-    Number.isFinite(location.lat) &&
-    typeof location.lng === "number" &&
-    Number.isFinite(location.lng);
-
-  const canSubmit =
-    !isSubmitting && (Boolean(value.trim()) || Boolean(attachedFile));
   const combinedError = error || localError;
   const isRecording = voiceState === "recording";
   const isConnectingVoice = voiceState === "connecting";
@@ -226,114 +221,109 @@ export function OmniBar({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`overflow-hidden rounded-2xl border bg-[#FFFFFF] shadow-[0_8px_30px_-18px_rgba(24,23,21,0.22)] transition-colors ${
+        className={`overflow-hidden rounded-[10px] border bg-[#FFFFFF] transition-colors ${
           isDragging
-            ? "border-[#181715] ring-2 ring-[#181715]/15"
-            : "border-[#E7E2D8] focus-within:border-[#181715]"
+            ? "border-[#0E6245] ring-2 ring-[#0E6245]/20"
+            : "border-[#D1D1CA] focus-within:border-[#171715]"
         }`}
       >
-        <div className="p-4 sm:p-5">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleFileInputChange}
+          className="hidden"
+        />
+
+        {/* Bill input */}
+        <div className="p-3.5 pb-2.5">
           <label htmlFor="windfall-bill-input" className="sr-only">
-            Speak your bill or paste line items
+            Bill details
           </label>
           <textarea
             id="windfall-bill-input"
             rows={3}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              setLocalError(null);
+              onChange(e.target.value);
+            }}
             onKeyDown={handleTextareaKeyDown}
             disabled={isSubmitting}
-            placeholder="Speak your bill, paste line items, or drop a photo of a quote or receipt..."
-            className="w-full resize-none bg-transparent text-base leading-relaxed text-[#181715] placeholder:text-[#57534E]/75 focus:outline-none disabled:opacity-60"
+            placeholder="Front brakes, pads & rotors, $680"
+            className="w-full resize-none border-0 bg-transparent text-[15px] leading-[1.45] text-[#171715] placeholder:text-[#8F8F88] focus:outline-none disabled:opacity-60"
           />
 
+          {isDragging && (
+            <div className="mt-2 rounded-[6px] border border-dashed border-[#0E6245] bg-[#ECF6F1] px-3 py-2 text-[13px] text-[#0E6245]">
+              Drop image here
+            </div>
+          )}
+
           {attachedFile && (
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2">
-              <div className="flex min-w-0 items-center gap-3">
-                {attachedPreviewUrl ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-[6px] bg-[#F7F7F5] px-2.5 py-1.5">
+              <div className="flex min-w-0 items-center gap-2">
+                {attachedPreviewUrl && (
                   <img
                     src={attachedPreviewUrl}
-                    alt="Attached bill preview"
-                    className="h-10 w-10 shrink-0 rounded-md border border-[#E7E2D8] object-cover"
+                    alt="Attached bill"
+                    className="h-8 w-8 shrink-0 rounded-[4px] border border-[#E6E6E1] object-cover"
                   />
-                ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#E7E2D8] bg-[#FFFFFF] text-[#57534E]">
-                    <Paperclip className="h-4 w-4" />
-                  </div>
                 )}
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-[#181715]">
-                    {attachedFile.name}
-                  </div>
-                  <div className="font-mono text-[11px] text-[#57534E]">
+                <span className="truncate text-[13px] text-[#171715]">
+                  {attachedFile.name}{" "}
+                  <span className="text-[12px] text-[#5F5F5A]">
                     {formatFileSize(attachedFile.size)}
-                  </div>
-                </div>
+                  </span>
+                </span>
               </div>
-
               <button
                 type="button"
                 onClick={() => handleFileSelection(null)}
                 aria-label="Remove attached bill"
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#57534E] transition-colors hover:bg-[#E7E2D8]/60 hover:text-[#181715]"
+                title="Remove"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[5px] border-0 bg-transparent text-[#5F5F5A] hover:bg-[#E6E6E1] hover:text-[#C8232C]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           )}
 
-          {isDragging && (
-            <div className="mt-3 rounded-xl border border-dashed border-[#181715] bg-[#FAF8F4] px-3 py-2.5 text-center text-xs font-medium text-[#181715]">
-              Drop your PNG, JPG, or WEBP bill image to attach it
-            </div>
-          )}
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleFileInputChange}
-                className="hidden"
-              />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isSubmitting}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-[#181715] transition-colors hover:border-[#181715] disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={attachedFile ? "Replace bill image" : "Attach bill photo"}
+                title={attachedFile ? "Replace photo" : "Attach photo"}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent text-[#5F5F5A] transition-colors hover:bg-[#F7F7F5] hover:text-[#171715] disabled:opacity-50"
               >
-                <Paperclip className="h-3.5 w-3.5" />
-                {attachedFile ? "Replace image" : "Attach bill"}
+                <ImagePlus className="h-[18px] w-[18px]" />
               </button>
 
               <button
                 type="button"
-                onClick={handleToggleVoice}
+                onClick={() => void handleToggleVoice()}
                 disabled={isSubmitting}
                 aria-pressed={isRecording}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                aria-label={isRecording ? "Stop voice input" : "Speak bill"}
+                title={isRecording ? "Stop" : "Speak"}
+                className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border transition-colors disabled:opacity-50 ${
                   isRecording
-                    ? "border-[#991B1B] bg-[#FEE2E2] text-[#991B1B]"
-                    : "border-[#E7E2D8] bg-[#FAF8F4] text-[#181715] hover:border-[#181715]"
+                    ? "border-[#C8232C]/25 bg-[#FDF2F2] px-2.5 text-[13px] font-medium text-[#C8232C]"
+                    : "w-9 border-transparent bg-transparent text-[#5F5F5A] hover:bg-[#F7F7F5] hover:text-[#171715]"
                 }`}
               >
                 {isConnectingVoice ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Connecting...
-                  </>
+                  <Loader2 className="h-[18px] w-[18px] animate-spin text-[#0E6245]" />
                 ) : isRecording ? (
                   <>
-                    <span className="wf-recording-dot h-2 w-2 rounded-full bg-[#991B1B]" />
-                    <Square className="h-3 w-3 fill-current" />
-                    Listening (stop)
+                    <span className="wf-recording-dot inline-block h-2 w-2 rounded-full bg-[#C8232C]" />
+                    <Square className="h-3.5 w-3.5 fill-current" />
                   </>
                 ) : (
-                  <>
-                    <Mic className="h-3.5 w-3.5" />
-                    Speak
-                  </>
+                  <Mic className="h-[18px] w-[18px]" />
                 )}
               </button>
             </div>
@@ -341,91 +331,73 @@ export function OmniBar({
             <button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={!canSubmit}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#181715] px-4 py-2 text-sm font-semibold text-[#FAF8F4] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={isSubmitting || (!value.trim() && !attachedFile)}
+              aria-label="Find better prices"
+              title="Search"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#0E6245] text-[#FFFFFF] transition-colors hover:bg-[#0A4D36] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#8F8F88]"
             >
               {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Auditing...
-                </>
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <>
-                  Find better prices
-                  <ArrowRight className="h-4 w-4" />
-                </>
+                <ArrowUp className="h-[18px] w-[18px] stroke-[2.25]" />
               )}
             </button>
           </div>
         </div>
 
-        {/* Inline location strip */}
-        <div className="flex flex-col gap-2 border-t border-[#E7E2D8] bg-[#FAF8F4] px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <MapPin className="h-4 w-4 shrink-0 text-[#57534E]" />
-            <label htmlFor="windfall-location-input" className="sr-only">
-              City, ZIP code, or neighborhood
-            </label>
-            <input
-              id="windfall-location-input"
-              type="text"
-              value={location.label}
-              onChange={(e) =>
-                onLocationChange({
-                  label: e.target.value,
-                  source: "typed",
-                })
-              }
-              disabled={isSubmitting}
-              placeholder="City, ZIP, or neighborhood (e.g. Austin, TX)"
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#181715] placeholder:text-[#57534E]/75 focus:outline-none disabled:opacity-60"
-            />
-          </div>
+        {/* Location strip */}
+        <div className="flex items-center gap-1.5 border-t border-[#E6E6E1] bg-[#F7F7F5] px-3 py-1.5">
+          <MapPin className="h-4 w-4 shrink-0 text-[#8F8F88]" aria-hidden="true" />
+          <label htmlFor="windfall-location-input" className="sr-only">
+            Location
+          </label>
+          <input
+            id="windfall-location-input"
+            type="text"
+            value={location.label}
+            onChange={(e) =>
+              onLocationChange({
+                label: e.target.value,
+                source: "typed",
+              })
+            }
+            disabled={isSubmitting}
+            placeholder="City or ZIP"
+            className="min-h-[34px] min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[#171715] placeholder:text-[#8F8F88] focus:outline-none disabled:opacity-60"
+          />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {hasPinnedCoords && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#166534]/25 bg-[#DCFCE7] px-2 py-1 font-mono text-[11px] font-medium text-[#166534]">
-                <span>{location.source === "gps" ? "GPS" : "Pinned"}</span>
-                <span>
-                  {location.lat!.toFixed(4)}, {location.lng!.toFixed(4)}
-                </span>
-              </span>
+          <button
+            type="button"
+            onClick={() => void handleGpsClick()}
+            disabled={isSubmitting || isLocating}
+            aria-label="Use current location"
+            title="Auto"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[#5F5F5A] transition-colors hover:bg-[#E6E6E1]/70 hover:text-[#171715] disabled:opacity-50"
+          >
+            {isLocating ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#0E6245]" />
+            ) : (
+              <LocateFixed className="h-4 w-4" />
             )}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => void handleGpsClick()}
-              disabled={isSubmitting || isLocating}
-              className="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLocating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Crosshair className="h-3.5 w-3.5" />
-              )}
-              GPS
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMapModalOpen(true)}
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              Pin on map
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMapModalOpen(true)}
+            disabled={isSubmitting}
+            aria-label="Pick location on map"
+            title="Pick on map"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[#5F5F5A] transition-colors hover:bg-[#E6E6E1]/70 hover:text-[#171715] disabled:opacity-50 lg:hidden"
+          >
+            <MapIcon className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
       {combinedError && (
-        <div
-          role="alert"
-          className="mt-2.5 rounded-xl border border-[#991B1B]/25 bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
-        >
+        <p role="alert" className="mt-2 text-[13px] font-medium text-[#C8232C]">
           {combinedError}
-        </div>
+        </p>
       )}
 
       <MapPinModal

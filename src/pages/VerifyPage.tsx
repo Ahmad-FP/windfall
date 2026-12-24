@@ -1,234 +1,144 @@
-import { ArrowLeft, CheckCircle2, ShieldAlert } from "lucide-react";
-import { ACCURACY_CASES, ADVERSARIAL_CASES } from "../../convex/lib/accuracySet";
+import { useMemo } from "react";
+import { VerifyDiagram } from "../components/art/VerifyDiagram";
+import { runLiveBenchmark } from "../lib/liveBenchmark";
 
 interface VerifyPageProps {
   onNavigate: (path: string) => void;
 }
 
-const BENCHMARK_ROWS = [
+const HOW_IT_WORKS = [
   {
-    metric: "Accuracy suite (all checks)",
-    windfall: "30/30 (100%)",
-    naive: "12/30 (40%)",
+    title: "Your bill",
+    body: "Photos, voice notes, and pasted receipts are read line by line and added up against the printed total so math mistakes and extra fees stand out.",
   },
   {
-    metric: "Bill math check",
-    windfall: "30/30 (100%)",
-    naive: "29/30 (97%)",
+    title: "Published prices",
+    body: "Every price shown links back to the exact wording on the provider's current page. When a local business does not list rates online, you get their phone number, rating, and a short quote script.",
   },
   {
-    metric: "Price quote verification",
-    windfall: "30/30 (100%)",
-    naive: "26/30 (87%)",
+    title: "Introductory rates",
+    body: "Promotional prices that increase after a few months are averaged over a full year so the real monthly cost appears up front.",
   },
   {
-    metric: "Promo and cycle savings",
-    windfall: "30/30 (100%)",
-    naive: "21/30 (70%)",
-  },
-  {
-    metric: "Review credibility tier",
-    windfall: "30/30 (100%)",
-    naive: "20/30 (67%)",
-  },
-  {
-    metric: "Prompt injection detection",
-    windfall: "30/30 (100%)",
-    naive: "28/30 (93%)",
-  },
-  {
-    metric: "Adversarial attacks blocked",
-    windfall: "10/10 (100%)",
-    naive: "0/10 (0%)",
+    title: "Reviews and privacy",
+    body: "Businesses with fewer than 15 reviews are marked clearly so a brand-new listing does not outrank an established shop. Emails, phone numbers, and account numbers are removed before any error report leaves your browser.",
   },
 ];
 
+const LIMITS = [
+  "Most local mechanics, clinics, and home contractors do not publish fixed prices online, so you will often see nearby ratings and a call script to request an out-the-door quote.",
+  "Some booking and retail sites block automated lookups or keep fees behind a login. You can paste any provider's link on an audit page to compare it directly.",
+  "Public usage is capped each day so the free site stays online for everyone.",
+  "Uploaded bill photos are only used to run your search. Avoid uploading identity documents.",
+];
+
 export function VerifyPage({ onNavigate }: VerifyPageProps) {
+  const report = useMemo(() => runLiveBenchmark(), []);
+  const overallRow = report.rows[0];
+  const attacksPassed = report.attacks.filter((a) => a.passed).length;
+
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#181715]">
-      <header className="border-b border-[#E7E2D8]">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#171715]">
+      <header className="border-b border-[#E6E6E1]">
+        <div className="mx-auto flex h-[52px] max-w-3xl items-center justify-between px-5">
           <button
             type="button"
             onClick={() => onNavigate("/")}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#57534E] hover:text-[#181715]"
+            className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0"
           >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Back to Windfall</span>
+            <img src="/windfall.svg" alt="" className="h-6 w-6" />
+            <span className="text-[16px] font-semibold tracking-[-0.015em] text-[#171715]">
+              Windfall
+            </span>
           </button>
-          <span className="font-serif text-base font-semibold">
-            How Windfall checks itself
-          </span>
+          <span className="text-[14px] text-[#5F5F5A]">How it works</span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-10 px-5 py-10">
+      <main className="mx-auto max-w-3xl px-5 py-10">
+        <div className="flex flex-col items-start justify-between gap-6 pb-8 sm:flex-row sm:items-center">
+          <div className="max-w-md">
+            <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#171715] sm:text-[32px]">
+              How Windfall checks prices
+            </h1>
+            <p className="mt-2.5 text-[15px] leading-[1.5] text-[#5F5F5A]">
+              Every bill total and competitor rate is matched against the
+              original text before it appears on screen.
+            </p>
+          </div>
+          <VerifyDiagram className="w-full max-w-[250px] shrink-0" />
+        </div>
+
         <section>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
-            Plain code checks every price before you see it.
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#57534E]">
-            AI models love guessing prices from old training data or trusting teaser
-            promos. Windfall uses AI only to read bills and propose candidate quotes,
-            then checks every claim with deterministic TypeScript before rendering a
-            single dollar figure.
-          </p>
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          {[
-            {
-              title: "1. Independent Daytona PP-OCRv6 + verbatim check",
-              body: "Uploaded bill images are read first by PP-OCRv6 inside an isolated Daytona CPU sandbox so Gemini cannot self-certify hallucinated amounts. Plain code checks every extracted line verbatim against that ground truth and catches addition errors and junk surcharges.",
-            },
-            {
-              title: "2. Verbatim live price proof",
-              body: "Every competitor price badge requires an exact verbatim quote found in the live scraped page. If the model invents or rounds a price, code throws it out and stamps CALL TO CONFIRM.",
-            },
-            {
-              title: "3. Promo-cliff 12-month math",
-              body: "Introductory rates like $15/mo for 3 months then $45/mo are never compared as $15. Plain code calculates full 12-month cost including step-ups and flags the trap.",
-            },
-            {
-              title: "4. Review credibility & PII scrubbing",
-              body: "Shops with fewer than 15 Google reviews get flagged as thin sample size. Emails, phone numbers, and account numbers are scrubbed in the browser before Sentry sees an error.",
-            },
-          ].map((rule) => (
-            <div
-              key={rule.title}
-              className="rounded-2xl border border-[#E7E2D8] bg-white p-5"
-            >
-              <h2 className="text-sm font-semibold text-[#181715]">{rule.title}</h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#57534E]">
-                {rule.body}
-              </p>
-            </div>
-          ))}
-        </section>
-
-        <section className="rounded-2xl border border-[#E7E2D8] bg-white p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-serif text-xl font-semibold">
-              Committed benchmark & red-team suite
-            </h2>
-            <code className="rounded-md bg-[#FAF8F4] px-2.5 py-1 font-mono text-xs text-[#57534E]">
-              npm run accuracy
-            </code>
-          </div>
-          <p className="mt-2 text-sm text-[#57534E]">
-            Windfall ships with {ACCURACY_CASES.length} fixed bill-and-source test cases
-            and {ADVERSARIAL_CASES.length} adversarial attacks committed in{" "}
-            <code className="font-mono text-xs">convex/lib/accuracySet.ts</code>. Every
-            test runs offline in Vitest and compares our verifier against a naive
-            unverified extractor.
-          </p>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#166534]">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Accuracy suite</span>
+          <dl className="divide-y divide-[#E6E6E1] border-y border-[#E6E6E1]">
+            {HOW_IT_WORKS.map((item) => (
+              <div
+                key={item.title}
+                className="grid gap-1.5 py-4 sm:grid-cols-[150px_1fr] sm:gap-6"
+              >
+                <dt className="text-[14px] font-semibold text-[#171715]">
+                  {item.title}
+                </dt>
+                <dd className="text-[14px] leading-[1.55] text-[#5F5F5A]">
+                  {item.body}
+                </dd>
               </div>
-              <p className="mt-1 font-mono text-2xl font-semibold text-[#166534]">
-                30 / 30 exact
-              </p>
-              <p className="mt-1 text-xs text-[#166534]/80">
-                Naive unverified baseline scored 12 / 30 (40%) on the same dataset.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#991B1B]">
-                <ShieldAlert className="h-4 w-4" />
-                <span>Adversarial traps</span>
-              </div>
-              <p className="mt-1 font-mono text-2xl font-semibold text-[#991B1B]">
-                10 / 10 blocked
-              </p>
-              <p className="mt-1 text-xs text-[#991B1B]/80">
-                Naive unverified baseline blocked 0 / 10 attacks.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#E7E2D8] text-[11px] uppercase tracking-wider text-[#78716C]">
-                  <th className="py-2 pr-4 font-semibold">Metric</th>
-                  <th className="px-3 py-2 font-semibold text-[#166534]">
-                    Windfall verifier
-                  </th>
-                  <th className="pl-3 py-2 font-semibold text-[#991B1B]">
-                    Naive extractor
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#ECE8DF] font-mono">
-                {BENCHMARK_ROWS.map((row) => (
-                  <tr key={row.metric}>
-                    <td className="py-2 pr-4 font-sans text-[#181715]">
-                      {row.metric}
-                    </td>
-                    <td className="px-3 py-2 font-semibold text-[#166534]">
-                      {row.windfall}
-                    </td>
-                    <td className="pl-3 py-2 text-[#57534E]">{row.naive}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-6 border-t border-[#E7E2D8] pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
-              All 10 adversarial traps tested
-            </h3>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {ADVERSARIAL_CASES.map((trap) => (
-                <li
-                  key={trap.id}
-                  className="flex items-start justify-between gap-2 rounded-lg border border-[#ECE8DF] bg-[#FAF8F4] px-3 py-2 text-xs"
-                >
-                  <span className="text-[#181715]">
-                    <span className="mr-1.5 font-mono text-[11px] text-[#78716C]">
-                      {trap.id}
-                    </span>
-                    {trap.title}
-                  </span>
-                  <span className="shrink-0 rounded bg-[#DCFCE7] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#166534]">
-                    PASS
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+            ))}
+          </dl>
         </section>
 
-        <section className="rounded-2xl border border-[#E7E2D8] bg-white p-6">
-          <h2 className="font-serif text-xl font-semibold">
-            What Windfall cannot do yet
+        <section className="mt-9">
+          <h2 className="border-b border-[#E6E6E1] pb-2 text-[15px] font-semibold text-[#171715]">
+            Good to know
           </h2>
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[#57534E]">
-            <li>
-              Many local mechanics, plumbers, and clinics do not publish fixed prices on
-              their websites. When a price is missing, Windfall shows real Google ratings
-              and a phone script instead of guessing.
-            </li>
-            <li>
-              Some retail and booking sites block automated browsers or hide fees behind
-              a login. You can paste any alternative URL directly on an audit page to
-              verify it live.
-            </li>
-            <li>
-              Public demo runs share a hard daily Convex rate limit (60 live audits per
-              day) so usage stays strictly within free credits.
-            </li>
-            <li>
-              Bill uploads are kept only to run the audit and are never sent to Sentry.
-              Do not upload sensitive identity documents.
-            </li>
+          <ul className="divide-y divide-[#E6E6E1] text-[14px] leading-[1.55] text-[#5F5F5A]">
+            {LIMITS.map((line, i) => (
+              <li key={i} className="py-3">
+                {line}
+              </li>
+            ))}
           </ul>
+        </section>
+
+        <section className="mt-8 border-t border-[#E6E6E1] pt-5">
+          <details className="group">
+            <summary className="cursor-pointer list-none text-[13px] font-medium text-[#5F5F5A] hover:text-[#171715]">
+              Test suite details ({overallRow.windfallPassed}/{overallRow.total}{" "}
+              sample bills, {attacksPassed}/{report.adversarialTotal} edge cases
+              passing)
+            </summary>
+
+            <div className="mt-4">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="border-y border-[#E6E6E1] text-left text-[12px] font-medium text-[#5F5F5A]">
+                    <th className="py-2 pr-4 font-medium">Check</th>
+                    <th className="px-3 py-2 text-right font-medium text-[#0E6245]">
+                      Windfall
+                    </th>
+                    <th className="py-2 pl-3 text-right font-medium">
+                      Unchecked
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6E6E1]">
+                  {report.rows.map((row) => (
+                    <tr key={row.label}>
+                      <td className="py-2 pr-4 text-[13px] text-[#171715]">
+                        {row.label}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[13px] font-semibold text-[#0E6245]">
+                        {row.windfallPassed}/{row.total}
+                      </td>
+                      <td className="py-2 pl-3 text-right text-[13px] text-[#5F5F5A]">
+                        {row.naivePassed}/{row.total}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </section>
       </main>
     </div>

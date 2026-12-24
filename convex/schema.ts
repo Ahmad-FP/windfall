@@ -62,6 +62,7 @@ const optionValidator = v.object({
       quoteVerified: v.boolean(),
     })
   ),
+  terms: v.optional(v.string()),
   estimatedSavings: v.optional(v.number()),
   annualizedSavings: v.optional(v.number()),
   priceQuote: v.optional(v.string()),

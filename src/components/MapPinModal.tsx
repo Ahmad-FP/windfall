@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import L from "leaflet";
-import { Crosshair, Loader2, MapPin, Search, X } from "lucide-react";
+import { Loader2, LocateFixed, Search, X } from "lucide-react";
 import type { LocationInput } from "../../convex/lib/types";
 import {
   forwardGeocode,
@@ -10,7 +10,7 @@ import {
 
 export interface MapPinModalProps {
   open: boolean;
-  initialLocation?: LocationInput;
+  initialLocation: LocationInput;
   onClose: () => void;
   onConfirm: (loc: LocationInput) => void;
 }
@@ -21,10 +21,9 @@ const DEFAULT_COORDS = {
   label: "Austin, TX",
 };
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+const TILE_URL =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}";
+const TILE_ATTRIBUTION = "Tiles &copy; Esri";
 
 function createUserPinIcon(): L.DivIcon {
   return L.divIcon({
@@ -46,65 +45,63 @@ export function MapPinModal({
   const markerRef = useRef<L.Marker | null>(null);
   const geocodeSeqRef = useRef(0);
 
-  const hasInitialCoords =
-    typeof initialLocation?.lat === "number" &&
-    Number.isFinite(initialLocation.lat) &&
-    typeof initialLocation?.lng === "number" &&
-    Number.isFinite(initialLocation.lng);
-
-  const [pinLat, setPinLat] = useState<number>(
-    hasInitialCoords ? (initialLocation!.lat as number) : DEFAULT_COORDS.lat
-  );
-  const [pinLng, setPinLng] = useState<number>(
-    hasInitialCoords ? (initialLocation!.lng as number) : DEFAULT_COORDS.lng
-  );
-  const [placeLabel, setPlaceLabel] = useState<string>(
-    initialLocation?.label?.trim() || DEFAULT_COORDS.label
-  );
+  const [lat, setLat] = useState<number>(DEFAULT_COORDS.lat);
+  const [lng, setLng] = useState<number>(DEFAULT_COORDS.lng);
+  const [label, setLabel] = useState<string>(DEFAULT_COORDS.label);
+  const [source, setSource] = useState<"pin" | "gps">("pin");
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
-  const [isResolvingLabel, setIsResolvingLabel] = useState(false);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const [isResolving, setIsResolving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const resolveLabelForCoords = async (lat: number, lng: number) => {
+  const resolveCoords = (nextLat: number, nextLng: number) => {
     const seq = ++geocodeSeqRef.current;
-    setIsResolvingLabel(true);
-    try {
-      const label = await reverseGeocode(lat, lng);
-      if (seq === geocodeSeqRef.current) {
-        setPlaceLabel(label);
-      }
-    } finally {
-      if (seq === geocodeSeqRef.current) {
-        setIsResolvingLabel(false);
-      }
-    }
-  };
-
-  const moveMapAndMarker = (lat: number, lng: number, zoom = 14) => {
-    setPinLat(lat);
-    setPinLng(lng);
-
-    if (markerRef.current) {
-      markerRef.current.setLatLng([lat, lng]);
-    }
-    if (mapRef.current) {
-      if (prefersReducedMotion()) {
-        mapRef.current.setView([lat, lng], zoom, { animate: false });
-      } else {
-        mapRef.current.flyTo([lat, lng], zoom, { duration: 0.65 });
-      }
-    }
+    setIsResolving(true);
+    void reverseGeocode(nextLat, nextLng)
+      .then((resolved) => {
+        if (seq === geocodeSeqRef.current) setLabel(resolved);
+      })
+      .finally(() => {
+        if (seq === geocodeSeqRef.current) setIsResolving(false);
+      });
   };
 
   useEffect(() => {
     if (!open) return;
 
+    const hasInitialCoords =
+      typeof initialLocation.lat === "number" &&
+      Number.isFinite(initialLocation.lat) &&
+      typeof initialLocation.lng === "number" &&
+      Number.isFinite(initialLocation.lng);
+
+    const startLat = hasInitialCoords
+      ? (initialLocation.lat as number)
+      : DEFAULT_COORDS.lat;
+    const startLng = hasInitialCoords
+      ? (initialLocation.lng as number)
+      : DEFAULT_COORDS.lng;
+
+    setLat(startLat);
+    setLng(startLng);
+    setLabel(
+      initialLocation.label.trim() ||
+        (hasInitialCoords ? "Finding place..." : DEFAULT_COORDS.label)
+    );
+    setSource(initialLocation.source === "gps" ? "gps" : "pin");
+    setSearchQuery("");
+    setError(null);
+
+    if (hasInitialCoords && !initialLocation.label.trim()) {
+      resolveCoords(startLat, startLng);
+    }
+  }, [open, initialLocation]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
+      if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -113,109 +110,93 @@ export function MapPinModal({
   useEffect(() => {
     if (!open || !mapContainerRef.current) return;
 
-    setStatusError(null);
-    setSearchQuery("");
+    const hasInitialCoords =
+      typeof initialLocation.lat === "number" &&
+      Number.isFinite(initialLocation.lat) &&
+      typeof initialLocation.lng === "number" &&
+      Number.isFinite(initialLocation.lng);
 
-    const startLat =
-      typeof initialLocation?.lat === "number" &&
-      Number.isFinite(initialLocation.lat)
-        ? initialLocation.lat
-        : DEFAULT_COORDS.lat;
-    const startLng =
-      typeof initialLocation?.lng === "number" &&
-      Number.isFinite(initialLocation.lng)
-        ? initialLocation.lng
-        : DEFAULT_COORDS.lng;
-    const startLabel = initialLocation?.label?.trim() || DEFAULT_COORDS.label;
-
-    setPinLat(startLat);
-    setPinLng(startLng);
-    setPlaceLabel(startLabel);
+    const startLat = hasInitialCoords
+      ? (initialLocation.lat as number)
+      : DEFAULT_COORDS.lat;
+    const startLng = hasInitialCoords
+      ? (initialLocation.lng as number)
+      : DEFAULT_COORDS.lng;
 
     const map = L.map(mapContainerRef.current, {
       center: [startLat, startLng],
-      zoom: 13,
+      zoom: 12,
       zoomControl: true,
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 19,
+    L.tileLayer(TILE_URL, {
+      attribution: TILE_ATTRIBUTION,
+      maxZoom: 18,
     }).addTo(map);
 
     const marker = L.marker([startLat, startLng], {
       draggable: true,
       icon: createUserPinIcon(),
-      title: "Drag to adjust your location",
     }).addTo(map);
+
+    const handleMove = (nextLat: number, nextLng: number) => {
+      setLat(nextLat);
+      setLng(nextLng);
+      setSource("pin");
+      setError(null);
+      resolveCoords(nextLat, nextLng);
+    };
 
     marker.on("dragend", () => {
       const pos = marker.getLatLng();
-      setPinLat(pos.lat);
-      setPinLng(pos.lng);
-      setStatusError(null);
-      void resolveLabelForCoords(pos.lat, pos.lng);
+      handleMove(pos.lat, pos.lng);
     });
 
     map.on("click", (event: L.LeafletMouseEvent) => {
-      const { lat, lng } = event.latlng;
-      marker.setLatLng([lat, lng]);
-      setPinLat(lat);
-      setPinLng(lng);
-      setStatusError(null);
-      void resolveLabelForCoords(lat, lng);
+      marker.setLatLng(event.latlng);
+      handleMove(event.latlng.lat, event.latlng.lng);
     });
 
     mapRef.current = map;
     markerRef.current = marker;
 
-    const resizeTimer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 60);
-
-    // If the user typed a city without coordinates, center the map there automatically
-    let cancelled = false;
-    if (
-      initialLocation?.label?.trim() &&
-      (initialLocation.lat === undefined || initialLocation.lng === undefined)
-    ) {
-      void forwardGeocode(initialLocation.label).then((found) => {
-        if (cancelled || !found) return;
-        setPlaceLabel(found.label);
-        moveMapAndMarker(found.lat, found.lng, 13);
-      });
-    }
+    const timer = window.setTimeout(() => map.invalidateSize(), 60);
 
     return () => {
-      cancelled = true;
-      window.clearTimeout(resizeTimer);
-      geocodeSeqRef.current += 1;
+      window.clearTimeout(timer);
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [open, initialLocation?.lat, initialLocation?.lng, initialLocation?.label]);
+  }, [open]);
 
   if (!open) return null;
 
-  const handleSearch = async (event: FormEvent) => {
+  const moveMapTo = (nextLat: number, nextLng: number, zoom = 13) => {
+    if (markerRef.current) markerRef.current.setLatLng([nextLat, nextLng]);
+    if (mapRef.current) mapRef.current.setView([nextLat, nextLng], zoom);
+  };
+
+  const handleSearchSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
 
     setIsSearching(true);
-    setStatusError(null);
+    setError(null);
     try {
       const found = await forwardGeocode(trimmed);
       if (!found) {
-        setStatusError(
-          "No matching place found. Try a city name, ZIP code, or neighborhood."
-        );
+        setError("No matching place found.");
         return;
       }
-      geocodeSeqRef.current += 1;
-      setPlaceLabel(found.label);
-      moveMapAndMarker(found.lat, found.lng, 14);
+      setLat(found.lat);
+      setLng(found.lng);
+      setLabel(found.label);
+      setSource("pin");
+      moveMapTo(found.lat, found.lng, 13);
+    } catch {
+      setError("No matching place found.");
     } finally {
       setIsSearching(false);
     }
@@ -223,17 +204,20 @@ export function MapPinModal({
 
   const handleUseGps = async () => {
     setIsLocating(true);
-    setStatusError(null);
+    setError(null);
     try {
-      const located = await getBrowserLocation();
-      geocodeSeqRef.current += 1;
-      setPlaceLabel(located.label);
-      moveMapAndMarker(located.lat, located.lng, 14);
+      const gps = await getBrowserLocation();
+      setLat(gps.lat);
+      setLng(gps.lng);
+      setLabel(gps.label);
+      setSource("gps");
+      moveMapTo(gps.lat, gps.lng, 14);
     } catch (err) {
-      setStatusError(
-        err instanceof Error
-          ? err.message
-          : "Could not read your GPS position."
+      const raw = err instanceof Error ? err.message : "";
+      setError(
+        /denied|permission/i.test(raw)
+          ? "Location permission was blocked. Type a city instead."
+          : "Could not detect your location. Type a city instead."
       );
     } finally {
       setIsLocating(false);
@@ -241,133 +225,103 @@ export function MapPinModal({
   };
 
   const handleConfirm = () => {
-    const cleanLabel =
-      placeLabel.trim() || `${pinLat.toFixed(4)}, ${pinLng.toFixed(4)}`;
     onConfirm({
-      label: cleanLabel,
-      lat: Number(pinLat.toFixed(6)),
-      lng: Number(pinLng.toFixed(6)),
-      source: "pin",
+      label: label.trim() || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      source,
     });
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#181715]/55 p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#171715]/45 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-pin-modal-title"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
+        if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-[#FAF8F4] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E7E2D8] bg-[#FFFFFF] px-4 py-3.5 sm:px-5">
-          <div>
-            <h2
-              id="map-pin-modal-title"
-              className="font-serif text-lg font-semibold text-[#181715]"
-            >
-              Pin your location
-            </h2>
-            <p className="text-xs text-[#57534E]">
-              Click anywhere on the map or drag the pin to narrow local shop prices.
-            </p>
-          </div>
+      <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-[10px] border border-[#D1D1CA] bg-[#FFFFFF] shadow-[0_20px_50px_rgba(23,23,21,0.22)]">
+        <div className="flex items-center justify-between border-b border-[#E6E6E1] px-4 py-2.5">
+          <h2
+            id="map-pin-modal-title"
+            className="text-[16px] font-semibold text-[#171715]"
+          >
+            Choose location
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close map modal"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] text-[#57534E] transition-colors hover:border-[#181715] hover:text-[#181715]"
+            aria-label="Close"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-[#5F5F5A] hover:bg-[#F7F7F5] hover:text-[#171715]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex flex-col gap-2 border-b border-[#E7E2D8] bg-[#FAF8F4] px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-          <form onSubmit={handleSearch} className="flex flex-1 items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Jump to city or address"
-                className="w-full rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] py-2 pl-9 pr-3 text-sm text-[#181715] placeholder:text-[#57534E]/75 focus:border-[#181715] focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isSearching || !searchQuery.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#181715] transition-colors hover:border-[#181715] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSearching ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                "Jump"
-              )}
-            </button>
-          </form>
-
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex items-center gap-2 border-b border-[#E6E6E1] bg-[#F7F7F5] px-4 py-2"
+        >
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search city or address"
+            className="min-h-[36px] min-w-0 flex-1 rounded-[6px] border border-[#D1D1CA] bg-[#FFFFFF] px-3 text-[14px] text-[#171715] placeholder:text-[#8F8F88] focus:border-[#0E6245] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={isSearching || !searchQuery.trim()}
+            aria-label="Search place"
+            title="Search"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] border border-[#D1D1CA] bg-[#FFFFFF] text-[#171715] hover:border-[#0E6245] hover:text-[#0E6245] disabled:opacity-40"
+          >
+            {isSearching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Search className="h-4 w-4" />
+            )}
+          </button>
           <button
             type="button"
-            onClick={handleUseGps}
+            onClick={() => void handleUseGps()}
             disabled={isLocating}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#181715] transition-colors hover:border-[#181715] disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Use current location"
+            title="Auto"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] text-[#0E6245] hover:bg-[#ECF6F1] disabled:opacity-40"
           >
             {isLocating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Crosshair className="h-4 w-4" />
+              <LocateFixed className="h-4 w-4" />
             )}
-            Use my GPS
           </button>
-        </div>
+        </form>
 
-        {statusError && (
-          <div
-            role="alert"
-            className="border-b border-[#991B1B]/20 bg-[#FEE2E2] px-4 py-2 text-xs font-medium text-[#991B1B] sm:px-5"
-          >
-            {statusError}
-          </div>
+        {error && (
+          <p className="border-b border-[#E6E6E1] bg-[#FDF2F2] px-4 py-2 text-[13px] text-[#C8232C]">
+            {error}
+          </p>
         )}
 
-        <div className="relative h-72 w-full sm:h-80">
+        <div className="h-72 w-full sm:h-80">
           <div ref={mapContainerRef} className="h-full w-full" />
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-[#E7E2D8] bg-[#FFFFFF] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-sm font-semibold text-[#181715]">
-              <MapPin className="h-4 w-4 shrink-0 text-[#181715]" />
-              <span className="truncate">
-                {isResolvingLabel ? "Resolving place name..." : placeLabel}
-              </span>
-            </div>
-            <div className="mt-0.5 font-mono text-xs text-[#57534E]">
-              {pinLat.toFixed(4)}, {pinLng.toFixed(4)}
-            </div>
+        <div className="flex items-center justify-between gap-3 border-t border-[#E6E6E1] bg-[#FFFFFF] px-4 py-3">
+          <div className="min-w-0 truncate text-[14px] font-medium text-[#171715]">
+            {isResolving ? "Finding place..." : label}
           </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3.5 py-2 text-sm font-medium text-[#57534E] transition-colors hover:border-[#181715] hover:text-[#181715]"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="rounded-lg bg-[#181715] px-4 py-2 text-sm font-semibold text-[#FAF8F4] transition-opacity hover:opacity-90"
-            >
-              Attach this location
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            className="min-h-[36px] shrink-0 cursor-pointer rounded-[6px] bg-[#0E6245] px-4 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#0A4D36]"
+          >
+            Use location
+          </button>
         </div>
       </div>
     </div>

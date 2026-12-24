@@ -80,6 +80,7 @@ export interface VerifiedOption {
   verifiedPrice?: number;
   billingCycle: BillingCycle;
   promoTrap?: PromoTrap;
+  terms?: string;
   estimatedSavings?: number;
   annualizedSavings?: number;
   priceQuote?: string;
@@ -117,5 +118,6 @@ export interface RawPriceClaimCandidate {
   promoMonths?: number;
   regularPrice?: number;
   promoQuote?: string;
+  terms?: string;
   caveats?: string[];
 }

@@ -1,23 +1,13 @@
 import { useState, type MouseEvent } from "react";
+import type { BillingCycle, VerifiedOption } from "../../convex/lib/types";
 import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  ExternalLink,
-  Globe,
-  MapPin,
-  Phone,
-  Quote,
-  Star,
-} from "lucide-react";
-import type {
-  BillingCycle,
-  ReviewCredibility,
-  VerifiedOption,
-} from "../../convex/lib/types";
+  cleanText,
+  formatCycleColumn,
+  formatMoney,
+  getEffectivePrice,
+  getOptionTerms,
+  sanitizeHttpUrl,
+} from "../lib/format";
 
 export interface OptionCardProps {
   option: VerifiedOption;
@@ -26,74 +16,8 @@ export interface OptionCardProps {
   selected?: boolean;
   onSelect?: () => void;
   rank?: number;
-}
-
-function formatMoney(amount: number): string {
-  return `$${amount.toFixed(2)}`;
-}
-
-function formatCycleSuffix(cycle: BillingCycle): string {
-  if (cycle === "monthly") return "/mo";
-  if (cycle === "annual") return "/yr";
-  return "";
-}
-
-function sanitizeHttpUrl(url?: string): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function getCredibilityBadge(
-  credibility: ReviewCredibility,
-  reviewCount?: number
-): { label: string; className: string } {
-  if (credibility === "strong") {
-    return {
-      label: "Strong reviews",
-      className: "bg-[#DCFCE7] text-[#166534] border-[#166534]/20",
-    };
-  }
-  if (credibility === "moderate") {
-    return {
-      label: "Moderate reviews",
-      className: "bg-[#FAF8F4] text-[#57534E] border-[#E7E2D8]",
-    };
-  }
-  if (credibility === "thin") {
-    const countNote =
-      typeof reviewCount === "number" ? ` (${reviewCount} total)` : " (< 15)";
-    return {
-      label: `Thin reviews${countNote}`,
-      className: "bg-[#FEF3C7] text-[#92400E] border-[#92400E]/25",
-    };
-  }
-  return {
-    label: "No Google reviews",
-    className: "bg-[#FAF8F4] text-[#57534E] border-[#E7E2D8]",
-  };
-}
-
-function formatSourceType(sourceType: VerifiedOption["sourceType"]): string {
-  if (sourceType === "local_maps") return "Local shop";
-  if (sourceType === "browser_verified") return "Live page check";
-  return "Web price";
-}
-
-function cleanHighlightText(raw: string): string {
-  return raw
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*$/g, "$1")
-    .replace(/[#*_~`\\]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  isBestDeal?: boolean;
+  mode: "priced" | "local";
 }
 
 export function OptionCard({
@@ -103,385 +27,383 @@ export function OptionCard({
   selected = false,
   onSelect,
   rank,
+  isBestDeal = false,
+  mode,
 }: OptionCardProps) {
-  const [quoteExpanded, setQuoteExpanded] = useState(false);
-  const [scriptExpanded, setScriptExpanded] = useState(false);
-  const [copiedScript, setCopiedScript] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const isVerifiedPrice =
-    option.priceStatus === "verified_price" &&
-    typeof option.verifiedPrice === "number";
-
-  const derivedSavings =
-    typeof option.estimatedSavings === "number"
-      ? option.estimatedSavings
-      : isVerifiedPrice &&
-          typeof currentTotal === "number" &&
-          (!currentCycle || currentCycle === option.billingCycle)
-        ? currentTotal - (option.verifiedPrice as number)
-        : undefined;
-
-  const hasPositiveSavings =
-    typeof derivedSavings === "number" && derivedSavings > 0.01;
-
-  const credibility = getCredibilityBadge(
-    option.reviewCredibility,
-    option.reviewCount
-  );
-
-  const showCredibility =
-    option.sourceType === "local_maps" ||
-    (typeof option.rating === "number" && Number.isFinite(option.rating));
-
-  const cleanHighlights = option.reviewHighlights
-    .map(cleanHighlightText)
-    .filter((line) => line.length >= 4);
-
+  const { headlinePrice, teaserPrice } = getEffectivePrice(option);
+  const terms = getOptionTerms(option);
   const safeWebsite = sanitizeHttpUrl(option.website);
   const safeMapsUrl = sanitizeHttpUrl(option.mapsUrl);
   const safeSourceUrl = sanitizeHttpUrl(option.priceQuoteSourceUrl);
 
-  const stopBubble = (event: MouseEvent) => {
-    event.stopPropagation();
-  };
+  const annualSavings =
+    typeof option.annualizedSavings === "number"
+      ? option.annualizedSavings
+      : typeof option.estimatedSavings === "number" &&
+          option.billingCycle === "monthly"
+        ? option.estimatedSavings * 12
+        : typeof option.estimatedSavings === "number"
+          ? option.estimatedSavings
+          : typeof headlinePrice === "number" &&
+              typeof currentTotal === "number" &&
+              (!currentCycle || currentCycle === option.billingCycle)
+            ? (currentTotal - headlinePrice) *
+              (option.billingCycle === "monthly" ? 12 : 1)
+            : undefined;
 
-  const handleCopyScript = async (event: MouseEvent) => {
-    event.stopPropagation();
+  const stop = (e: MouseEvent) => e.stopPropagation();
+
+  const handleCopy = async (e: MouseEvent) => {
+    e.stopPropagation();
     if (!option.callScript) return;
     try {
       await navigator.clipboard.writeText(option.callScript);
-      setCopiedScript(true);
-      window.setTimeout(() => setCopiedScript(false), 2000);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard API unavailable
+      // Clipboard blocked in headless environments.
     }
   };
 
-  const promoYearAvg = option.promoTrap
-    ? (option.promoTrap.promoPrice * Math.min(12, option.promoTrap.promoMonths) +
-        option.promoTrap.regularPrice *
-          Math.max(0, 12 - option.promoTrap.promoMonths)) /
-      12
-    : null;
+  const showThinWarning =
+    option.reviewCredibility === "thin" && typeof option.reviewCount === "number";
 
-  return (
-    <article
-      onClick={onSelect}
-      className={`rounded-2xl border bg-[#FFFFFF] p-4 transition-colors sm:p-5 ${
-        onSelect ? "cursor-pointer" : ""
-      } ${
-        selected
-          ? "border-[#181715] ring-2 ring-[#181715]/15"
-          : "border-[#E7E2D8] hover:border-[#57534E]/60"
-      }`}
-    >
-      {/* Top badges row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {typeof rank === "number" && (
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[#E7E2D8] bg-[#FAF8F4] px-1.5 font-mono text-xs font-semibold text-[#181715]">
-              #{rank}
-            </span>
-          )}
-
-          {isVerifiedPrice ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#166534]/25 bg-[#DCFCE7] px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[#166534]">
-              <CheckCircle2 className="h-3 w-3" />
-              VERIFIED PRICE
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#92400E]/25 bg-[#FEF3C7] px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[#92400E]">
-              <Phone className="h-3 w-3" />
-              CALL TO CONFIRM
-            </span>
-          )}
-
-          <span className="text-xs font-medium text-[#57534E]">
-            {formatSourceType(option.sourceType)}
-          </span>
-        </div>
-
-        {typeof option.distanceMiles === "number" &&
-          Number.isFinite(option.distanceMiles) && (
-            <span className="inline-flex items-center gap-1 font-mono text-xs text-[#57534E]">
-              <MapPin className="h-3.5 w-3.5" />
-              {option.distanceMiles.toFixed(1)} mi
-            </span>
-          )}
-      </div>
-
-      {/* Main content row: Provider info + Price column */}
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-serif text-lg font-semibold leading-snug text-[#181715]">
-            {option.name}
-          </h3>
-
-          {option.address && (
-            <p className="mt-0.5 text-xs text-[#57534E]">{option.address}</p>
-          )}
-
-          {/* Rating & credibility */}
-          {showCredibility && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              {typeof option.rating === "number" &&
-                Number.isFinite(option.rating) && (
-                  <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#181715]">
-                    <Star className="h-3.5 w-3.5 fill-[#92400E] text-[#92400E]" />
-                    {option.rating.toFixed(1)}
-                    {typeof option.reviewCount === "number" && (
-                      <span className="font-sans font-normal text-[#57534E]">
-                        ({option.reviewCount}{" "}
-                        {option.reviewCount === 1 ? "review" : "reviews"})
-                      </span>
-                    )}
-                  </span>
-                )}
-
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${credibility.className}`}
-              >
-                {option.reviewCredibility === "thin" && (
-                  <AlertTriangle className="h-3 w-3" />
-                )}
-                {credibility.label}
+  if (mode === "priced") {
+    return (
+      <div
+        onClick={onSelect}
+        className={`border-b border-[#E6E6E1] py-3.5 transition-colors ${
+          onSelect ? "cursor-pointer" : ""
+        } ${selected ? "bg-[#ECF6F1]/70" : "hover:bg-[#F7F7F5]"}`}
+      >
+        <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto_auto]">
+          {/* Provider name + inline actions */}
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2">
+              <span className="font-semibold text-[#171715]">
+                {option.name}
               </span>
-            </div>
-          )}
-        </div>
-
-        {/* Price and savings callout */}
-        <div className="shrink-0 sm:text-right">
-          {isVerifiedPrice ? (
-            <>
-              <div className="font-mono text-2xl font-bold text-[#181715]">
-                {formatMoney(option.verifiedPrice as number)}
-                <span className="text-sm font-medium text-[#57534E]">
-                  {formatCycleSuffix(option.billingCycle)}
+              {typeof option.distanceMiles === "number" && (
+                <span className="text-[12px] text-[#5F5F5A]">
+                  {option.distanceMiles.toFixed(1)} mi
                 </span>
-              </div>
-
-              {hasPositiveSavings && (
-                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 font-mono text-xs font-semibold text-[#166534]">
-                  Save {formatMoney(derivedSavings as number)}
-                  {formatCycleSuffix(option.billingCycle)}
-                  {typeof option.annualizedSavings === "number" &&
-                    option.annualizedSavings > 0 &&
-                    option.billingCycle === "monthly" && (
-                      <span>
-                        ({formatMoney(option.annualizedSavings)}/yr)
-                      </span>
-                    )}
-                </div>
               )}
-            </>
-          ) : (
-            <div className="font-mono text-sm font-semibold text-[#92400E]">
-              Unpublished rate
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* Promo trap warning */}
-      {option.promoTrap && (
-        <div className="mt-3.5 rounded-xl border border-[#991B1B]/30 bg-[#FEE2E2] p-3 text-[#991B1B]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wide">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              PROMO TRAP
-            </span>
-            {promoYearAvg !== null && (
-              <span className="font-mono text-xs font-semibold">
-                12-mo avg: {formatMoney(promoYearAvg)}/mo
-              </span>
+            {terms.text && (
+              <div
+                className={`mt-0.5 text-[13px] sm:hidden ${
+                  terms.isTrap ? "font-medium text-[#C8232C]" : "text-[#5F5F5A]"
+                }`}
+              >
+                {terms.text}
+              </div>
+            )}
+
+            <div
+              className="mt-1 flex flex-wrap items-center gap-3 text-[13px]"
+              onClick={stop}
+            >
+              {option.priceQuote && (
+                <button
+                  type="button"
+                  onClick={() => setQuoteOpen((v) => !v)}
+                  aria-expanded={quoteOpen}
+                  className="cursor-pointer border-0 bg-transparent p-0 font-medium text-[#0E6245] hover:underline"
+                >
+                  {quoteOpen ? "Hide source" : "Source"}
+                </button>
+              )}
+              {(safeSourceUrl || safeWebsite) && (
+                <a
+                  href={(safeSourceUrl || safeWebsite) as string}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#5F5F5A] hover:text-[#171715] hover:underline"
+                >
+                  Visit site
+                </a>
+              )}
+              {option.phone && (
+                <a
+                  href={`tel:${option.phone.replace(/[^\d+]/g, "")}`}
+                  className="text-[12px] text-[#5F5F5A] hover:text-[#0E6245]"
+                >
+                  {option.phone}
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Terms column (desktop) */}
+          <div
+            className={`hidden text-[13px] sm:block ${
+              terms.isTrap ? "font-medium text-[#C8232C]" : "text-[#5F5F5A]"
+            }`}
+          >
+            {terms.text ||
+              (option.rating
+                ? `${option.rating.toFixed(1)} (${option.reviewCount ?? 0})`
+                : "")}
+          </div>
+
+          {/* Price column */}
+          <div className="text-right">
+            {typeof headlinePrice === "number" ? (
+              <div>
+                <span
+                  className={`inline-block text-[18px] font-semibold leading-none ${
+                    isBestDeal
+                      ? "rounded-[5px] bg-[#0E6245] px-2 py-1 text-[#FFFFFF]"
+                      : "text-[#171715]"
+                  }`}
+                >
+                  {formatMoney(headlinePrice)}
+                </span>
+                {typeof teaserPrice === "number" && (
+                  <div className="mt-1 text-[12px] font-medium text-[#C8232C] line-through">
+                    {formatMoney(teaserPrice)}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="text-[13px] text-[#5F5F5A]">Call</span>
             )}
           </div>
 
-          <p className="mt-1.5 text-xs leading-relaxed">
-            Introductory rate of{" "}
-            <span className="font-mono font-semibold">
-              {formatMoney(option.promoTrap.promoPrice)}/mo
-            </span>{" "}
-            lasts {option.promoTrap.promoMonths}{" "}
-            {option.promoTrap.promoMonths === 1 ? "month" : "months"}, then
-            jumps to{" "}
-            <span className="font-mono font-semibold">
-              {formatMoney(option.promoTrap.regularPrice)}/mo
-            </span>
-            .
-          </p>
+          {/* Savings column */}
+          <div className="hidden min-w-[82px] text-right text-[14px] font-semibold sm:block">
+            {typeof annualSavings === "number" && annualSavings > 0.5 ? (
+              <span className="text-[#0E6245]">
+                {formatMoney(annualSavings)}
+              </span>
+            ) : (
+              <span className="text-[#8F8F88]">-</span>
+            )}
+          </div>
+        </div>
 
-          {option.promoTrap.quote && (
-            <p className="mt-1.5 rounded border border-[#991B1B]/20 bg-[#FFFFFF]/70 px-2.5 py-1.5 font-mono text-[11px] text-[#991B1B]">
-              &ldquo;{option.promoTrap.quote}&rdquo;
+        {/* Mobile savings line */}
+        {typeof annualSavings === "number" && annualSavings > 0.5 && (
+          <div className="mt-1 text-[12px] font-medium text-[#0E6245] sm:hidden">
+            Save {formatMoney(annualSavings)}
+            {option.billingCycle === "monthly" ? "/yr" : ""}
+          </div>
+        )}
+
+        {/* Inline source quote drawer */}
+        {quoteOpen && option.priceQuote && (
+          <div
+            className="mt-2.5 rounded-[8px] border border-[#E6E6E1] bg-[#F7F7F5] px-3 py-2.5 text-[13px] text-[#171715]"
+            onClick={stop}
+          >
+            <p className="leading-[1.5]">
+              &ldquo;{cleanText(option.priceQuote)}&rdquo;
             </p>
-          )}
-        </div>
-      )}
-
-      {/* Review highlights and caveats */}
-      {(cleanHighlights.length > 0 || option.caveats.length > 0) && (
-        <div className="mt-3.5 space-y-2 border-t border-[#E7E2D8] pt-3">
-          {cleanHighlights.length > 0 && (
-            <ul className="space-y-1 text-xs text-[#181715]">
-              {cleanHighlights.map((highlight, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534]" />
-                  <span>{highlight}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {option.caveats.length > 0 && (
-            <ul className="space-y-1 text-xs text-[#92400E]">
-              {option.caveats.map((caveat, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#92400E]" />
-                  <span>{caveat}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* Expandable verbatim proof quote */}
-      {option.priceQuote && (
-        <div className="mt-3 border-t border-[#E7E2D8] pt-3" onClick={stopBubble}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setQuoteExpanded((prev) => !prev)}
-              aria-expanded={quoteExpanded}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#181715] transition-colors hover:text-[#57534E]"
-            >
-              <Quote className="h-3.5 w-3.5" />
-              {quoteExpanded ? "Hide verbatim proof" : "Verbatim price proof"}
-              {quoteExpanded ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-
             {safeSourceUrl && (
               <a
                 href={safeSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#166534] underline underline-offset-2 hover:opacity-80"
+                className="mt-1.5 inline-block text-[12px] font-medium text-[#0E6245] hover:underline"
               >
-                Source page
-                <ExternalLink className="h-3 w-3" />
+                Open source page
               </a>
             )}
           </div>
-
-          {quoteExpanded && (
-            <div className="mt-2 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 font-mono text-xs leading-relaxed text-[#181715]">
-              &ldquo;{option.priceQuote}&rdquo;
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Contact links & call script drawer */}
-      <div
-        className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E2D8] pt-3"
-        onClick={stopBubble}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {option.phone && (
-            <a
-              href={`tel:${option.phone.replace(/[^\d+]/g, "")}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-2.5 py-1.5 font-mono text-xs font-medium text-[#181715] transition-colors hover:border-[#181715]"
-            >
-              <Phone className="h-3.5 w-3.5" />
-              {option.phone}
-            </a>
-          )}
-
-          {safeMapsUrl && (
-            <a
-              href={safeMapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715]"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              Maps
-            </a>
-          )}
-
-          {safeWebsite && (
-            <a
-              href={safeWebsite}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715]"
-            >
-              <Globe className="h-3.5 w-3.5" />
-              Website
-            </a>
-          )}
-        </div>
-
-        {option.callScript && (
-          <button
-            type="button"
-            onClick={() => setScriptExpanded((prev) => !prev)}
-            aria-expanded={scriptExpanded}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              option.priceStatus === "call_for_quote"
-                ? "border-[#92400E]/35 bg-[#FEF3C7] text-[#92400E] hover:border-[#92400E]"
-                : "border-[#E7E2D8] bg-[#FAF8F4] text-[#181715] hover:border-[#181715]"
-            }`}
-          >
-            <Phone className="h-3.5 w-3.5" />
-            Call script
-            {scriptExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
         )}
       </div>
+    );
+  }
 
-      {scriptExpanded && option.callScript && (
-        <div
-          className="mt-3 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] p-3"
-          onClick={stopBubble}
+  // Local / unpriced shop row
+  return (
+    <div
+      onClick={onSelect}
+      className={`border-b border-[#E6E6E1] py-3 transition-colors ${
+        onSelect ? "cursor-pointer" : ""
+      } ${selected ? "bg-[#ECF6F1]/75" : "hover:bg-[#F7F7F5]"}`}
+    >
+      <div className="grid grid-cols-[28px_1fr_auto] items-baseline gap-x-3 gap-y-1 sm:grid-cols-[28px_1fr_auto_auto_auto]">
+        <span
+          className={`inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[12px] font-semibold ${
+            selected
+              ? "bg-[#171715] text-[#FFFFFF]"
+              : "bg-[#ECF6F1] text-[#0E6245]"
+          }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
-              What to ask on the phone
-            </span>
+          {rank ?? "-"}
+        </span>
+
+        <div className="min-w-0">
+          <div className="truncate font-semibold text-[#171715]">
+            {option.name}
+          </div>
+          {option.address && (
+            <div className="truncate text-[12px] text-[#5F5F5A]">
+              {option.address}
+            </div>
+          )}
+          <div
+            className="mt-1 flex flex-wrap items-center gap-3 text-[12px]"
+            onClick={stop}
+          >
+            {option.phone && (
+              <a
+                href={`tel:${option.phone.replace(/[^\d+]/g, "")}`}
+                className="font-medium text-[#0E6245] hover:underline"
+              >
+                {option.phone}
+              </a>
+            )}
+            {safeWebsite && (
+              <a
+                href={safeWebsite}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#5F5F5A] hover:text-[#171715] hover:underline"
+              >
+                Site
+              </a>
+            )}
+            {safeMapsUrl && (
+              <a
+                href={safeMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#5F5F5A] hover:text-[#171715] hover:underline"
+              >
+                Map
+              </a>
+            )}
+            {showThinWarning && (
+              <span className="font-medium text-[#C8232C]">
+                Only {option.reviewCount} reviews
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Rating + review count */}
+        <div className="hidden text-right text-[13px] whitespace-nowrap sm:block">
+          {typeof option.rating === "number" ? (
+            <>
+              <span className="font-medium text-[#171715]">
+                {option.rating.toFixed(1)}
+              </span>
+              {typeof option.reviewCount === "number" && (
+                <span className="ml-1.5 text-[#5F5F5A]">
+                  ({option.reviewCount.toLocaleString("en-US")})
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-[#8F8F88]">-</span>
+          )}
+        </div>
+
+        {/* Distance */}
+        <div className="hidden min-w-[54px] text-right text-[13px] whitespace-nowrap text-[#5F5F5A] sm:block">
+          {typeof option.distanceMiles === "number"
+            ? `${option.distanceMiles.toFixed(1)} mi`
+            : "-"}
+        </div>
+
+        {/* Call script trigger */}
+        <div className="text-right" onClick={stop}>
+          {option.callScript ? (
             <button
               type="button"
-              onClick={handleCopyScript}
-              className="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2 py-1 text-xs font-semibold text-[#181715] transition-colors hover:border-[#181715]"
+              onClick={() => setScriptOpen((v) => !v)}
+              aria-expanded={scriptOpen}
+              className="cursor-pointer rounded-[6px] border border-[#D1D1CA] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#171715] hover:border-[#0E6245] hover:text-[#0E6245]"
             >
-              {copiedScript ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-[#166534]" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy script
-                </>
-              )}
+              {scriptOpen ? "Hide script" : "Call script"}
             </button>
+          ) : (
+            <span className="text-[12px] text-[#8F8F88]">Call</span>
+          )}
+          {/* Mobile compact rating + distance */}
+          <div className="mt-1 text-[11px] text-[#5F5F5A] sm:hidden">
+            {typeof option.rating === "number" ? option.rating.toFixed(1) : ""}
+            {typeof option.distanceMiles === "number"
+              ? ` · ${option.distanceMiles.toFixed(1)} mi`
+              : ""}
           </div>
-          <p className="mt-2 font-mono text-xs leading-relaxed text-[#181715]">
+        </div>
+      </div>
+
+      {/* Inline phone script drawer */}
+      {scriptOpen && option.callScript && (
+        <div
+          className="ml-9 mt-2.5 rounded-[8px] border border-[#E6E6E1] bg-[#F7F7F5] p-3"
+          onClick={stop}
+        >
+          <p className="text-[13px] leading-[1.5] text-[#171715]">
             {option.callScript}
           </p>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="mt-2 cursor-pointer rounded-[6px] bg-[#0E6245] px-2.5 py-1 text-[12px] font-medium text-[#FFFFFF] hover:bg-[#0A4D36]"
+          >
+            {copied ? "Copied" : "Copy script"}
+          </button>
         </div>
       )}
-    </article>
+    </div>
+  );
+}
+
+export function OptionsSectionHeader({
+  mode,
+  cycle,
+  count,
+}: {
+  mode: "priced" | "local";
+  cycle: BillingCycle;
+  count: number;
+}) {
+  if (mode === "priced") {
+    return (
+      <div>
+        <div className="flex items-baseline justify-between pb-2">
+          <h2 className="text-[14px] font-semibold text-[#171715]">
+            Published prices
+          </h2>
+          <span className="text-[12px] text-[#5F5F5A]">{count}</span>
+        </div>
+        <div className="grid grid-cols-[1fr_auto] gap-x-4 border-y border-[#E6E6E1] py-1.5 text-[12px] font-medium text-[#5F5F5A] sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto_auto]">
+          <span>Provider</span>
+          <span className="hidden sm:block">Terms</span>
+          <span className="text-right">{formatCycleColumn(cycle)}</span>
+          <span className="hidden min-w-[82px] text-right sm:block">
+            {cycle === "monthly" ? "Save/yr" : "Save"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between pb-2">
+        <h2 className="text-[14px] font-semibold text-[#171715]">
+          Nearby shops
+        </h2>
+        <span className="text-[12px] text-[#5F5F5A]">{count}</span>
+      </div>
+      <div className="grid grid-cols-[28px_1fr_auto] gap-x-3 border-y border-[#E6E6E1] py-1.5 text-[12px] font-medium text-[#5F5F5A] sm:grid-cols-[28px_1fr_auto_auto_auto]">
+        <span>#</span>
+        <span>Shop</span>
+        <span className="hidden text-right sm:block">Rating</span>
+        <span className="hidden min-w-[54px] text-right sm:block">Distance</span>
+        <span className="text-right">Quote</span>
+      </div>
+    </div>
   );
 }
