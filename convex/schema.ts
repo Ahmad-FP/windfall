@@ -24,6 +24,16 @@ const billAuditValidator = v.object({
   warnings: v.array(v.string()),
   searchQueryLocal: v.string(),
   searchQueryWeb: v.string(),
+  ocrMeta: v.optional(
+    v.object({
+      provider: v.union(v.literal("daytona_ppocr"), v.literal("gemini_vision")),
+      engine: v.optional(v.string()),
+      ocrVersion: v.optional(v.string()),
+      avgConfidence: v.optional(v.number()),
+      elapsedMs: v.optional(v.number()),
+      lineCount: v.optional(v.number()),
+    })
+  ),
 });
 
 const optionValidator = v.object({

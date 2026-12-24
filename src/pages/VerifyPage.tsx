@@ -78,8 +78,8 @@ export function VerifyPage({ onNavigate }: VerifyPageProps) {
         <section className="grid gap-4 sm:grid-cols-2">
           {[
             {
-              title: "1. Verbatim bill & math check",
-              body: "Every extracted bill line must quote exact text from your bill or voice transcript. Plain code sums line items against the stated total to catch math errors and junk surcharges.",
+              title: "1. Independent Daytona PP-OCRv6 + verbatim check",
+              body: "Uploaded bill images are read first by PP-OCRv6 inside an isolated Daytona CPU sandbox so Gemini cannot self-certify hallucinated amounts. Plain code checks every extracted line verbatim against that ground truth and catches addition errors and junk surcharges.",
             },
             {
               title: "2. Verbatim live price proof",

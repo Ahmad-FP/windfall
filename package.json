@@ -16,6 +16,7 @@
   "dependencies": {
     "@convex-dev/rate-limiter": "^0.3.0",
     "@convex-dev/static-hosting": "^0.1.0",
+    "@daytona/sdk": "^2.15.0",
     "@sentry/react": "^9.0.0",
     "@types/leaflet": "^1.9.23",
     "convex": "^1.30.0",

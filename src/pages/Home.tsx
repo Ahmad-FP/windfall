@@ -155,8 +155,8 @@ export function Home({ onNavigate }: HomeProps) {
             Find hidden gems, better prices.
           </h1>
           <p className="mx-auto mt-3 max-w-lg text-base leading-relaxed text-[#57534E] sm:text-lg">
-            Drop a bill or say what you paid. Windfall checks the math and finds
-            verified better prices near you.
+            Drop a bill or say what you paid, and Windfall will find better ones
+            for you.
           </p>
         </section>
 

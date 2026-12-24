@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { runDaytonaOcr, type DaytonaOcrResult } from "./lib/daytonaOcr";
 import {
   callGeminiJson,
   fetchViaAnchorBrowser,
@@ -545,23 +546,33 @@ export const runAuditPipeline = internalAction({
       });
       if (!audit) return;
 
-      // Stage 1: Read bill (vision OCR if image attached, else text/voice) + deterministic math check.
+      // Stage 1: Independent Daytona PP-OCR on uploaded images + Gemini extraction + deterministic verification.
       await ctx.runMutation(internal.audits.updateStage, {
         auditId: args.auditId,
         status: "reading_bill",
         statusMessage: audit.imageUrl
-          ? "Reading attached bill image and checking line math..."
-          : "Reading bill details and checking line math...",
+          ? "Running independent PP-OCR in a Daytona CPU sandbox..."
+          : "Reading bill details and line items...",
       });
 
       let imageBase64: string | undefined;
       let imageMimeType: string | undefined;
+      let daytonaOcr: DaytonaOcrResult | null = null;
       if (audit.imageUrl) {
         const imgRes = await fetch(audit.imageUrl);
         if (imgRes.ok) {
           const buf = Buffer.from(await imgRes.arrayBuffer());
           imageBase64 = buf.toString("base64");
           imageMimeType = imgRes.headers.get("content-type") || "image/png";
+          daytonaOcr = await runDaytonaOcr(buf, imageMimeType);
+          if (daytonaOcr.ok) {
+            providersUsed.add("daytona");
+            await ctx.runMutation(internal.audits.updateStage, {
+              auditId: args.auditId,
+              status: "reading_bill",
+              statusMessage: `Daytona ${daytonaOcr.ocrVersion || "PP-OCR"} read ${daytonaOcr.lineCount ?? 0} lines. Structuring bill items...`,
+            });
+          }
         }
       }
 
@@ -571,9 +582,11 @@ export const runAuditPipeline = internalAction({
         "Return strict JSON matching:",
         '{ "ocrText": string, "merchant"?: string, "serviceSummary": string, "category": string, "billingCycle": "one_time"|"monthly"|"annual", "isLocalService": boolean, "currency": "USD", "statedTotal"?: number, "items": [{ "label": string, "amount": number, "quote": string, "isTaxOrFee": boolean }], "searchQueryLocal": string, "searchQueryWeb": string, "searchQueryWebAlt": string }',
         "Rules:",
-        "1. If an image is provided, copy all visible bill text verbatim into ocrText first.",
+        daytonaOcr?.ok
+          ? "1. An independent CPU OCR engine already transcribed the uploaded bill image below. Copy item.quote VERBATIM word-for-word from the Daytona OCR transcript whenever present; only read directly from the image if OCR missed a line."
+          : "1. If an image is provided, copy all visible bill text verbatim into ocrText first.",
         "2. If no image is provided, copy the user input verbatim into ocrText.",
-        "3. Every item.quote MUST be a verbatim substring copied directly from ocrText containing the item amount.",
+        "3. Every item.quote MUST be a verbatim substring copied directly from the OCR transcript or user input containing the item amount.",
         "4. Set isLocalService=true for in-person local services (auto repair, dental, medical, vet, plumbing, HVAC, salon, gym, hotel, movers, parking, cleaning). Set isLocalService=false for online or national services (mobile wireless carriers, domain registrars, cloud hosting, SaaS, streaming).",
         "5. searchQueryLocal: concise Google Maps query without city name (e.g. 'independent brake repair shop', 'family dentist'). Only used when isLocalService=true.",
         "6. searchQueryWeb: search query targeting published competitor pricing pages or specials. For local services include the city and terms like 'special' or 'flat rate price' (e.g. 'Austin TX front brake pads rotors replacement special price'). For national/online services omit the city and target direct low-cost transparent competitors' official plan pricing pages (e.g. 'Visible US Mobile Mint Mobile single line unlimited plan monthly price').",
@@ -581,6 +594,13 @@ export const runAuditPipeline = internalAction({
         "",
         `User location: ${audit.location.label}`,
         `User description: ${audit.rawInput || "(See attached bill image)"}`,
+        ...(daytonaOcr?.ok
+          ? [
+              "",
+              `Independent Daytona ${daytonaOcr.ocrVersion || "PP-OCR"} transcript (ground truth):`,
+              daytonaOcr.fullText.slice(0, 6000),
+            ]
+          : []),
       ].join("\n");
 
       const { data: extracted } = await callGeminiJson<GeminiBillExtraction>({
@@ -590,10 +610,29 @@ export const runAuditPipeline = internalAction({
       });
       providersUsed.add("gemini");
 
-      const sourceText =
-        (extracted.ocrText && extracted.ocrText.trim().length > 0
-          ? extracted.ocrText
-          : audit.rawInput) || audit.rawInput;
+      // When Daytona produced an independent OCR transcript for an uploaded image,
+      // verify Gemini's extracted line items against Daytona's ground truth (plus any typed note)
+      // so the LLM cannot self-certify hallucinated dollar amounts.
+      const sourceText = daytonaOcr?.ok
+        ? [daytonaOcr.fullText, audit.rawInput].filter(Boolean).join("\n")
+        : (extracted.ocrText && extracted.ocrText.trim().length > 0
+            ? extracted.ocrText
+            : audit.rawInput) || audit.rawInput;
+
+      const ocrMeta = audit.imageUrl
+        ? daytonaOcr?.ok
+          ? {
+              provider: "daytona_ppocr" as const,
+              engine: daytonaOcr.engine,
+              ocrVersion: daytonaOcr.ocrVersion,
+              avgConfidence: daytonaOcr.avgConfidence,
+              elapsedMs: daytonaOcr.elapsedMs,
+              lineCount: daytonaOcr.lineCount,
+            }
+          : {
+              provider: "gemini_vision" as const,
+            }
+        : undefined;
 
       const billInjection = detectPromptInjection(sourceText);
       if (billInjection.detected) {
@@ -648,6 +687,7 @@ export const runAuditPipeline = internalAction({
         searchQueryLocal:
           extracted.searchQueryLocal || extracted.serviceSummary || "local service",
         searchQueryWeb,
+        ocrMeta,
       };
 
       // Stage 2: Live Treg Google Maps (for local services) + Firecrawl dual pricing search in parallel.

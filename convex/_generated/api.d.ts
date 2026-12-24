@@ -11,6 +11,7 @@
 import type * as audits from "../audits.js";
 import type * as http from "../http.js";
 import type * as lib_accuracySet from "../lib/accuracySet.js";
+import type * as lib_daytonaOcr from "../lib/daytonaOcr.js";
 import type * as lib_providers from "../lib/providers.js";
 import type * as lib_samples from "../lib/samples.js";
 import type * as lib_types from "../lib/types.js";
@@ -29,6 +30,7 @@ declare const fullApi: ApiFromModules<{
   audits: typeof audits;
   http: typeof http;
   "lib/accuracySet": typeof lib_accuracySet;
+  "lib/daytonaOcr": typeof lib_daytonaOcr;
   "lib/providers": typeof lib_providers;
   "lib/samples": typeof lib_samples;
   "lib/types": typeof lib_types;

@@ -10,6 +10,7 @@ const DAY = 24 * HOUR;
 const rateLimiter = new RateLimiter(components.rateLimiter, {
   globalLiveAudits: { kind: "fixed window", rate: 60, period: DAY },
   clientLiveAudits: { kind: "token bucket", rate: 8, period: HOUR, capacity: 4 },
+  globalImageOcr: { kind: "fixed window", rate: 40, period: DAY },
   voiceTokens: { kind: "fixed window", rate: 120, period: DAY },
   globalUrlChecks: { kind: "fixed window", rate: 60, period: DAY },
   urlChecks: { kind: "token bucket", rate: 10, period: HOUR, capacity: 4 },
@@ -58,6 +59,13 @@ export const createAudit = mutation({
     const globalStatus = await rateLimiter.limit(ctx, "globalLiveAudits");
     if (!globalStatus.ok) {
       throw new Error("Daily public demo budget reached. Try again tomorrow or explore a saved sample audit.");
+    }
+
+    if (args.imageStorageId) {
+      const ocrStatus = await rateLimiter.limit(ctx, "globalImageOcr");
+      if (!ocrStatus.ok) {
+        throw new Error("Daily image OCR budget reached. You can still type or speak your bill.");
+      }
     }
 
     const clientStatus = await rateLimiter.limit(ctx, "clientLiveAudits", {

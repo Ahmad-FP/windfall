@@ -25,6 +25,15 @@ export interface BillLineItem {
   flag?: string;
 }
 
+export interface OcrMetadata {
+  provider: "daytona_ppocr" | "gemini_vision";
+  engine?: string;
+  ocrVersion?: string;
+  avgConfidence?: number;
+  elapsedMs?: number;
+  lineCount?: number;
+}
+
 export interface BillAudit {
   merchant?: string;
   serviceSummary: string;
@@ -40,6 +49,7 @@ export interface BillAudit {
   warnings: string[];
   searchQueryLocal: string;
   searchQueryWeb: string;
+  ocrMeta?: OcrMetadata;
 }
 
 export interface PromoTrap {

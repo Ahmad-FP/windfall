@@ -126,7 +126,7 @@ export function ReceiptAuditCard({
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#57534E]">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#57534E]">
           <span className="inline-flex items-center gap-1">
             <MapPin className="h-3.5 w-3.5" />
             {location.label || "Location not set"}
@@ -134,6 +134,15 @@ export function ReceiptAuditCard({
           {hasCoords && (
             <span className="font-mono text-[11px]">
               ({location.lat!.toFixed(4)}, {location.lng!.toFixed(4)})
+            </span>
+          )}
+          {billAudit.ocrMeta?.provider === "daytona_ppocr" && (
+            <span className="inline-flex items-center gap-1 rounded bg-[#DCFCE7] px-2 py-0.5 font-mono text-[11px] font-medium text-[#166534]">
+              <CheckCircle2 className="h-3 w-3 shrink-0" />
+              Daytona {billAudit.ocrMeta.ocrVersion || "PP-OCR"}
+              {typeof billAudit.ocrMeta.avgConfidence === "number"
+                ? ` (${Math.round(billAudit.ocrMeta.avgConfidence * 100)}% conf)`
+                : ""}
             </span>
           )}
         </div>

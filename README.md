@@ -10,18 +10,19 @@ Windfall audits any bill, repair quote, or recurring charge and searches for che
 
 ## Live recorded examples
 
+- **Uploaded bill photo audited via Daytona PP-OCRv6:** [Brake estimate PNG audited live with zero typed text](https://hidden-crane-985.convex.site/audit/d42nx74v). Read independently by PP-OCRv6 inside an ephemeral Daytona CPU sandbox (99% avg confidence), caught the $30 addition error (`OFF BY $30.00`) and $38 shop supplies fee, and mapped 8 Austin brake shops.
 - **National recurring bill (with promo-trap catch):** [AT&T $92/mo wireless bill audited live](https://hidden-crane-985.convex.site/audit/7ckru4rn). Verifies US Mobile ($16.61/mo), Visible Wireless ($19/mo), and catches Mint Mobile's 3-month intro promo cliff ($15/mo then $30/mo, true 12-month average $26.25/mo) while dropping 2 unverified model guesses.
 - **Local service quote (with Google Maps + fee audit):** [Austin $680 brake quote audited live](https://hidden-crane-985.convex.site/audit/8wepjbbf). Flags the $35 shop supplies fee, maps 8 distinct Austin brake shops with Google ratings and review counts (including Brakes To Go at 4.9 stars across 1,698 reviews), and stamps `CALL TO CONFIRM` with a copyable phone script because no shop published fixed rotor pricing online.
 
 ![Windfall audited wireless receipt with verbatim verified prices and promo trap catch](docs/windfall-wireless-audit.png)
 
-![Windfall audited local brake quote with interactive Leaflet map and nearby shops](docs/windfall-local-map.png)
+![Windfall Daytona PP-OCRv6 image audit catching a $30 addition error with interactive Austin map](docs/windfall-ocr-audit.png)
 
 ## How Windfall checks itself
 
 AI models extract bill text and propose candidate pricing quotes, then deterministic TypeScript in [`convex/lib/verify.ts`](convex/lib/verify.ts) gates every number before it reaches the UI:
 
-1. **Verbatim bill and math check:** Every line item must quote verbatim text from the uploaded OCR or spoken bill. Plain code sums line items against the stated total to stamp `MATH VERIFIED` or `OFF BY $X.XX` and flags suspicious surcharges (shop supplies, resort fees, junk fees, duplicates).
+1. **Independent Daytona PP-OCRv6 and verbatim check:** Uploaded bill photos are read first by PP-OCRv6 (`rapidocr` + ONNX Runtime) inside an ephemeral Daytona CPU sandbox ([`convex/lib/daytonaOcr.ts`](convex/lib/daytonaOcr.ts), [`scripts/daytona_ocr.py`](scripts/daytona_ocr.py)) so Gemini cannot grade its own OCR. Plain code verifies every extracted line verbatim against that transcript, sums line items against the stated total to stamp `MATH VERIFIED` or `OFF BY $X.XX`, and flags suspicious surcharges (shop supplies, resort fees, junk fees, duplicates).
 2. **Verbatim live price proof:** Every `VERIFIED PRICE` badge requires an exact verbatim quote found in the live scraped page containing the claimed dollar figure. Any price the model guesses or rounds is thrown out and replaced with `CALL TO CONFIRM`.
 3. **Promo-cliff 12-month math:** Introductory rates such as "$15/mo for 3 months then $30/mo" are calculated over a full 12-month horizon in code so teaser promos never masquerade as permanent savings.
 4. **Review credibility:** Local businesses with fewer than 15 Google reviews are explicitly flagged as `Thin reviews` and weighted with a Bayesian prior so a 5.0-star listing with 2 reviews does not outrank an established 4.8-star shop with 400 reviews.
@@ -47,7 +48,8 @@ The 10 adversarial traps include prompt-injected invoices attempting to hide ove
 
 | Partner | What Windfall uses it for | Evidence in repo |
 | --- | --- | --- |
-| **Convex** | Reactive multi-stage audit pipeline, schema, file storage for bill photos, `@convex-dev/static-hosting`, `@convex-dev/rate-limiter` (60/day global, 8/hr per client, 120/day voice tokens), and shareable live audit URLs. | [`convex/schema.ts`](convex/schema.ts), [`convex/convex.config.ts`](convex/convex.config.ts), [`convex/audits.ts`](convex/audits.ts), [`convex/pipeline.ts`](convex/pipeline.ts), [`convex/staticHosting.ts`](convex/staticHosting.ts) |
+| **Convex** | Reactive multi-stage audit pipeline, schema, file storage for bill photos, `@convex-dev/static-hosting`, `@convex-dev/rate-limiter` (60/day global audits, 40/day image OCR, 8/hr per client, 120/day voice tokens, 60/day custom URL checks), and shareable live audit URLs. | [`convex/schema.ts`](convex/schema.ts), [`convex/convex.config.ts`](convex/convex.config.ts), [`convex/audits.ts`](convex/audits.ts), [`convex/pipeline.ts`](convex/pipeline.ts), [`convex/staticHosting.ts`](convex/staticHosting.ts) |
+| **Daytona** | Isolated CPU sandboxes built from a pre-warmed `windfall-ppocr-v2` snapshot running RapidOCR (`PP-OCRv6` ONNX) on uploaded bill photos so Gemini's extraction is verified against independent ground-truth OCR. | [`convex/lib/daytonaOcr.ts`](convex/lib/daytonaOcr.ts), [`scripts/daytona_ocr.py`](scripts/daytona_ocr.py), [`scripts/build-daytona-ocr-snapshot.mjs`](scripts/build-daytona-ocr-snapshot.mjs), [`convex/pipeline.ts`](convex/pipeline.ts) |
 | **AssemblyAI** | Real-time v3 streaming speech-to-text from the browser microphone using 60-second tokens minted server-side. | [`convex/voice.ts`](convex/voice.ts), [`src/lib/voice.ts`](src/lib/voice.ts), [`public/pcm-worklet.js`](public/pcm-worklet.js) |
 | **Treg** | Live Google Maps search returning real nearby shops, addresses, coordinates, star ratings, review counts, phones, and websites (`treg.google.serp.maps:flash`, hard-capped at `$0.01`/call via `X-Treg-Route-Max-Cost`). | [`convex/lib/providers.ts`](convex/lib/providers.ts), [`convex/pipeline.ts`](convex/pipeline.ts) |
 | **Firecrawl** | Live `/v2/search` and `/v2/scrape` to fetch official provider pricing pages and verify custom user-pasted competitor URLs. | [`convex/lib/providers.ts`](convex/lib/providers.ts), [`convex/pipeline.ts`](convex/pipeline.ts) |

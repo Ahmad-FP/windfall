@@ -17,6 +17,7 @@ Windfall helps anyone check if they are overpaying on a real bill, estimate, or 
 ## Partner stack ($0)
 
 - **Convex:** reactive multi-stage pipeline, `@convex-dev/static-hosting`, `@convex-dev/rate-limiter`, file storage, shareable live audit URLs.
+- **Daytona:** ephemeral CPU sandboxes from a pre-warmed snapshot running RapidOCR (`PP-OCRv6` ONNX) on uploaded bill photos for independent OCR verification ($200+ free credit).
 - **AssemblyAI:** real-time streaming speech-to-text via short-lived server-minted tokens ($50 free credit).
 - **Treg:** live Google Maps local business search, coordinates, ratings, review counts, and contact info (`treg.google.serp.maps:flash`, hard-capped per call, $1 free credit).
 - **Firecrawl:** live `/v2/search` and `/v2/scrape` for published provider pricing and policy terms (1,000 free credits/month).
