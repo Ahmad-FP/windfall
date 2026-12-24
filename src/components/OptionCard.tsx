@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from "react";
+import { Check, Copy, MessageSquareText } from "lucide-react";
 import type { BillingCycle, VerifiedOption } from "../../convex/lib/types";
 import {
   cleanText,
@@ -228,7 +229,7 @@ export function OptionCard({
         onSelect ? "cursor-pointer" : ""
       } ${selected ? "bg-[#ECF6F1]/75" : "hover:bg-[#F7F7F5]"}`}
     >
-      <div className="grid grid-cols-[28px_1fr_auto] items-baseline gap-x-3 gap-y-1 sm:grid-cols-[28px_1fr_auto_auto_auto]">
+      <div className="grid grid-cols-[28px_1fr_auto] items-baseline gap-x-3 gap-y-1 sm:grid-cols-[28px_1fr_auto_auto]">
         <span
           className={`inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[12px] font-semibold ${
             selected
@@ -280,6 +281,22 @@ export function OptionCard({
                 Map
               </a>
             )}
+            {option.callScript && (
+              <button
+                type="button"
+                onClick={() => setScriptOpen((v) => !v)}
+                aria-expanded={scriptOpen}
+                aria-label={scriptOpen ? "Hide quote message" : "Quote message"}
+                title="Quote message"
+                className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] border-0 transition-colors ${
+                  scriptOpen
+                    ? "bg-[#ECF6F1] text-[#0E6245]"
+                    : "bg-transparent text-[#5F5F5A] hover:bg-[#E6E6E1]/70 hover:text-[#171715]"
+                }`}
+              >
+                <MessageSquareText className="h-3.5 w-3.5" />
+              </button>
+            )}
             {showThinWarning && (
               <span className="font-medium text-[#C8232C]">
                 Only {option.reviewCount} reviews
@@ -288,7 +305,7 @@ export function OptionCard({
           </div>
         </div>
 
-        {/* Rating + review count */}
+        {/* Rating + review count (desktop) */}
         <div className="hidden text-right text-[13px] whitespace-nowrap sm:block">
           {typeof option.rating === "number" ? (
             <>
@@ -306,41 +323,37 @@ export function OptionCard({
           )}
         </div>
 
-        {/* Distance */}
+        {/* Distance (desktop) */}
         <div className="hidden min-w-[54px] text-right text-[13px] whitespace-nowrap text-[#5F5F5A] sm:block">
           {typeof option.distanceMiles === "number"
             ? `${option.distanceMiles.toFixed(1)} mi`
             : "-"}
         </div>
 
-        {/* Call script trigger */}
-        <div className="text-right" onClick={stop}>
-          {option.callScript ? (
-            <button
-              type="button"
-              onClick={() => setScriptOpen((v) => !v)}
-              aria-expanded={scriptOpen}
-              className="cursor-pointer rounded-[6px] border border-[#D1D1CA] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#171715] hover:border-[#0E6245] hover:text-[#0E6245]"
-            >
-              {scriptOpen ? "Hide script" : "Call script"}
-            </button>
-          ) : (
-            <span className="text-[12px] text-[#8F8F88]">Call</span>
+        {/* Rating + distance stacked (mobile) */}
+        <div className="text-right text-[12px] whitespace-nowrap sm:hidden">
+          {typeof option.rating === "number" && (
+            <div className="font-medium text-[#171715]">
+              {option.rating.toFixed(1)}
+              {typeof option.reviewCount === "number" && (
+                <span className="ml-1 font-normal text-[#5F5F5A]">
+                  ({option.reviewCount.toLocaleString("en-US")})
+                </span>
+              )}
+            </div>
           )}
-          {/* Mobile compact rating + distance */}
-          <div className="mt-1 text-[11px] text-[#5F5F5A] sm:hidden">
-            {typeof option.rating === "number" ? option.rating.toFixed(1) : ""}
-            {typeof option.distanceMiles === "number"
-              ? ` · ${option.distanceMiles.toFixed(1)} mi`
-              : ""}
-          </div>
+          {typeof option.distanceMiles === "number" && (
+            <div className="text-[#5F5F5A]">
+              {option.distanceMiles.toFixed(1)} mi
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Inline phone script drawer */}
+      {/* Inline quote message drawer */}
       {scriptOpen && option.callScript && (
         <div
-          className="ml-9 mt-2.5 rounded-[8px] border border-[#E6E6E1] bg-[#F7F7F5] p-3"
+          className="ml-9 mt-2.5 flex items-start justify-between gap-3 rounded-[8px] border border-[#E6E6E1] bg-[#F7F7F5] p-3"
           onClick={stop}
         >
           <p className="text-[13px] leading-[1.5] text-[#171715]">
@@ -349,9 +362,15 @@ export function OptionCard({
           <button
             type="button"
             onClick={handleCopy}
-            className="mt-2 cursor-pointer rounded-[6px] bg-[#0E6245] px-2.5 py-1 text-[12px] font-medium text-[#FFFFFF] hover:bg-[#0A4D36]"
+            aria-label={copied ? "Copied" : "Copy message"}
+            title={copied ? "Copied" : "Copy"}
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-[#D1D1CA] bg-[#FFFFFF] text-[#5F5F5A] hover:border-[#0E6245] hover:text-[#0E6245]"
           >
-            {copied ? "Copied" : "Copy script"}
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-[#0E6245]" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
       )}
@@ -397,12 +416,11 @@ export function OptionsSectionHeader({
         </h2>
         <span className="text-[12px] text-[#5F5F5A]">{count}</span>
       </div>
-      <div className="grid grid-cols-[28px_1fr_auto] gap-x-3 border-y border-[#E6E6E1] py-1.5 text-[12px] font-medium text-[#5F5F5A] sm:grid-cols-[28px_1fr_auto_auto_auto]">
+      <div className="grid grid-cols-[28px_1fr_auto] gap-x-3 border-y border-[#E6E6E1] py-1.5 text-[12px] font-medium text-[#5F5F5A] sm:grid-cols-[28px_1fr_auto_auto]">
         <span>#</span>
         <span>Shop</span>
-        <span className="hidden text-right sm:block">Rating</span>
+        <span className="text-right">Rating</span>
         <span className="hidden min-w-[54px] text-right sm:block">Distance</span>
-        <span className="text-right">Quote</span>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ const HOW_IT_WORKS = [
   },
   {
     title: "Published prices",
-    body: "Every price shown links back to the exact wording on the provider's current page. When a local business does not list rates online, you get their phone number, rating, and a short quote script.",
+    body: "Every price shown links back to the exact wording on the provider's current page. When a local business does not list rates online, you get their phone number, rating, and map pin instead of a guess.",
   },
   {
     title: "Introductory rates",
@@ -26,7 +26,7 @@ const HOW_IT_WORKS = [
 ];
 
 const LIMITS = [
-  "Most local mechanics, clinics, and home contractors do not publish fixed prices online, so you will often see nearby ratings and a call script to request an out-the-door quote.",
+  "Most local mechanics, clinics, and home contractors do not publish fixed prices online, so you will see nearby ratings and contact details to request a quote.",
   "Some booking and retail sites block automated lookups or keep fees behind a login. You can paste any provider's link on an audit page to compare it directly.",
   "Public usage is capped each day so the free site stays online for everyone.",
   "Uploaded bill photos are only used to run your search. Avoid uploading identity documents.",

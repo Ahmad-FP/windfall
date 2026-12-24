@@ -282,13 +282,13 @@ export function AuditPage({ shareCode, onNavigate }: AuditPageProps) {
               <div className="mt-1">
                 <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#171715]">
                   {localOnlyOptions.length > 0
-                    ? `${localOnlyOptions.length} nearby shops to call`
+                    ? `${localOnlyOptions.length} nearby shops`
                     : "No lower published price found"}
                 </h1>
                 {localOnlyOptions.length > 0 && (
                   <p className="mt-1 text-[14px] text-[#5F5F5A]">
-                    These shops do not list fixed prices online, so each row
-                    includes a quote script.
+                    None list fixed prices online. Call or message them directly
+                    for a quote.
                   </p>
                 )}
               </div>
