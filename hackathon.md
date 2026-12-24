@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gemini-3.5-flash-lite, gemini-3-flash-preview, gemini-3.5-flash
 - **Started:** 2026-12-24T15:50:17Z
-- **Last updated:** 2026-12-24T16:11:59Z
+- **Last updated:** 2026-12-24T17:04:51Z
 
 ## Partner evidence
 
@@ -32,3 +32,6 @@ Built and deployed Windfall for Build Break Week 2. Users describe a bill by tex
 
 ### 2026-12-24 - fbe463b
 Added independent sandboxed OCR for uploaded bill photos using Daytona (`@daytona/sdk`) and RapidOCR (`PP-OCRv6` ONNX) pre-warmed into the `windfall-ppocr-v2` snapshot, verifying Gemini's extracted line items against Daytona's ground-truth OCR transcript and surfacing a `Daytona PPOCRV6` badge on the receipt card (`convex/lib/daytonaOcr.ts`, `convex/pipeline.ts`, `convex/schema.ts`, `scripts/daytona_ocr.py`, `scripts/build-daytona-ocr-snapshot.mjs`, `src/components/ReceiptAuditCard.tsx`). Added global daily rate caps for image OCR (40/day) and custom URL checks (60/day) in `convex/audits.ts`, tightened the homepage subcopy (`src/pages/Home.tsx`), and verified a live image upload on production (`d42nx74v`, 99% OCR confidence, $30 addition error caught).
+
+### 2026-12-24 - 18155d4
+Overhauled the frontend UI and consumer copy, replacing the card-heavy layout with a split-pane interactive topographic map on Home and local audits (`src/components/HomeBlueprintMap.tsx`, `src/components/ResultsMap.tsx`, `src/components/MapPinModal.tsx`), a horizontal price scale on priced audits (`src/components/PriceAxis.tsx`), standard icon controls for photo, voice, GPS, and submission (`src/components/OmniBar.tsx`), a bespoke SVG brand mark and caliper diagram (`public/windfall.svg`, `src/components/art/VerifyDiagram.tsx`), and structured plan terms extraction in the Convex pipeline (`convex/schema.ts`, `convex/lib/types.ts`, `convex/pipeline.ts`). Removed leaked internal jargon from user screens, tucked the live client-side 40-case verification suite into a disclosure on `/verify` (`src/pages/VerifyPage.tsx`, `src/lib/liveBenchmark.ts`), redeployed backend and static frontend to `https://hidden-crane-985.convex.site`, and refreshed production screenshots (`docs/`).
