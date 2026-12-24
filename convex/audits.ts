@@ -11,6 +11,7 @@ const rateLimiter = new RateLimiter(components.rateLimiter, {
   globalLiveAudits: { kind: "fixed window", rate: 60, period: DAY },
   clientLiveAudits: { kind: "token bucket", rate: 8, period: HOUR, capacity: 4 },
   voiceTokens: { kind: "fixed window", rate: 120, period: DAY },
+  globalUrlChecks: { kind: "fixed window", rate: 60, period: DAY },
   urlChecks: { kind: "token bucket", rate: 10, period: HOUR, capacity: 4 },
 });
 
@@ -112,6 +113,11 @@ export const checkExtraProviderUrl = mutation({
       .unique();
     if (!audit) {
       throw new Error("Audit not found.");
+    }
+
+    const globalUrlStatus = await rateLimiter.limit(ctx, "globalUrlChecks");
+    if (!globalUrlStatus.ok) {
+      throw new Error("Daily custom URL verification budget reached. Try again tomorrow.");
     }
 
     const status = await rateLimiter.limit(ctx, "urlChecks", {

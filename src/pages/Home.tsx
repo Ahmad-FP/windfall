@@ -154,9 +154,9 @@ export function Home({ onNavigate }: HomeProps) {
           <h1 className="font-serif text-4xl font-semibold tracking-tight text-[#181715] sm:text-5xl">
             Find hidden gems, better prices.
           </h1>
-          <p className="mx-auto mt-3.5 max-w-xl text-base leading-relaxed text-[#57534E] sm:text-lg">
-            Speak your truth or attach a bill. Windfall checks the math, scouts real
-            nearby spots and live price pages, and throws out any quote it cannot prove.
+          <p className="mx-auto mt-3 max-w-lg text-base leading-relaxed text-[#57534E] sm:text-lg">
+            Drop a bill or say what you paid. Windfall checks the math and finds
+            verified better prices near you.
           </p>
         </section>
 
