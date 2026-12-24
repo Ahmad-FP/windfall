@@ -455,7 +455,8 @@ export function buildCallScript(args: {
   locationLabel?: string;
 }): string {
   const shop = args.shopName.trim() || "there";
-  const service = args.serviceSummary.trim() || "this service";
+  const service =
+    args.serviceSummary.trim().replace(/[.!?]+$/, "") || "this service";
   const fromPart = args.locationLabel?.trim()
     ? ` from ${args.locationLabel.trim()}`
     : "";
